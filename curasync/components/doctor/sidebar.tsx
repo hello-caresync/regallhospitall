@@ -1,0 +1,1 @@
+export { DoctorSidebar as default, DoctorSidebar } from './DoctorSidebar';

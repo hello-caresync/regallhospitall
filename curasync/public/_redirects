@@ -1,0 +1,5 @@
+/superadmin/login/*     /superadmin/login/      200
+/superadmin/login       /superadmin/login/      200
+/super-vault-access/*   /super-vault-access/    200
+/super-vault-access     /super-vault-access/    200
+/super-admin/*          /superadmin/login/      301

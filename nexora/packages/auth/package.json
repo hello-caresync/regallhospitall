@@ -1,0 +1,64 @@
+{
+  "name": "@nexora/auth",
+  "version": "0.1.0",
+  "private": true,
+  "sideEffects": false,
+  "files": ["dist", "src"],
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./middleware": {
+      "types": "./src/middleware.ts",
+      "import": "./src/middleware.ts",
+      "default": "./src/middleware.ts"
+    },
+    "./types": {
+      "types": "./src/types/nexora-session.ts",
+      "import": "./src/types/nexora-session.ts",
+      "default": "./src/types/nexora-session.ts"
+    },
+    "./rbac": {
+      "types": "./src/rbac/role-router.ts",
+      "import": "./src/rbac/role-router.ts",
+      "default": "./src/rbac/role-router.ts"
+    },
+    "./callback": {
+      "types": "./src/handlers/auth-callback.ts",
+      "import": "./src/handlers/auth-callback.ts",
+      "default": "./src/handlers/auth-callback.ts"
+    },
+    "./sign-in": {
+      "types": "./src/handlers/sign-in.ts",
+      "import": "./src/handlers/sign-in.ts",
+      "default": "./src/handlers/sign-in.ts"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "topo": "node -e \"process.exit(0)\"",
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "clean": "node -e \"try{require('fs').rmSync('dist',{recursive:true,force:true})}catch(e){}\""
+  },
+  "dependencies": {
+    "@nexora/types": "*",
+    "@nexora/shared": "*"
+  },
+  "peerDependencies": {
+    "@supabase/ssr": "^0.12.0",
+    "@supabase/supabase-js": "^2.100.0",
+    "next": ">=15"
+  },
+  "peerDependenciesMeta": {
+    "next": { "optional": true }
+  },
+  "devDependencies": {
+    "@types/node": "^20",
+    "typescript": "^5.8.3"
+  }
+}

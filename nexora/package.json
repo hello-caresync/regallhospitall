@@ -1,0 +1,31 @@
+{
+  "name": "nexora",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "turbo dev",
+    "dev:hospital": "turbo dev --filter=@nexora/hospital",
+    "dev:doctor": "turbo dev --filter=@nexora/doctor",
+    "dev:patient": "turbo dev --filter=@nexora/patient",
+    "dev:vendor": "turbo dev --filter=@nexora/vendor",
+    "dev:manager": "turbo dev --filter=@nexora/manager",
+    "build": "turbo build",
+    "build:packages": "turbo build --filter=./packages/*",
+    "lint": "turbo lint",
+    "typecheck": "turbo typecheck",
+    "topo": "turbo topo",
+    "clean": "turbo clean && node -e \"try{require('fs').rmSync('node_modules/.cache/turbo',{recursive:true,force:true})}catch(e){}\""
+  },
+  "devDependencies": {
+    "turbo": "^2.5.4",
+    "typescript": "^5.8.3"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "packageManager": "npm@10.9.2"
+}

@@ -19,7 +19,9 @@
       }
     ],
     "paths": {
-      "@/*": ["./*"]
+      "@/*": ["./*"],
+      "@nexora/shared": ["./packages/shared/src/index.ts"],
+      "@nexora/shared/*": ["./packages/shared/src/*"]
     }
   },
   "include": [
@@ -30,5 +32,15 @@
     ".next/dev/types/**/*.ts",
     "**/*.mts"
   ],
-  "exclude": ["node_modules"]
+  "exclude": [
+    "node_modules",
+    "nexora-backend",
+    "nexora-backend/**/*",
+    "curasync/nexora-backend",
+    "curasync/nexora-backend/**/*",
+    "prisma",
+    "prisma/**/*",
+    "curasync/prisma",
+    "curasync/prisma/**/*"
+  ]
 }

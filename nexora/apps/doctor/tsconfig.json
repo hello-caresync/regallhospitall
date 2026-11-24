@@ -1,0 +1,37 @@
+{
+  "compilerOptions": {
+    "target": "ES2017",
+    "lib": ["dom", "dom.iterable", "esnext"],
+    "allowJs": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "noEmit": true,
+    "esModuleInterop": true,
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "jsx": "react-jsx",
+    "incremental": true,
+    "plugins": [{ "name": "next" }],
+    "paths": {
+      "@/*": ["./*"],
+      "@nexora/types": ["../../packages/types/src/index.ts"],
+      "@nexora/shared": ["../../packages/shared/src/index.ts"],
+      "@nexora/auth": ["../../packages/auth/src/index.ts"],
+      "@nexora/api": ["../../packages/api/src/index.ts"],
+      "@nexora/ui": ["../../packages/ui/src/index.ts"],
+      "@nexora/components": ["../../packages/components/src/index.ts"]
+    }
+  },
+  "include": [
+    "next-env.d.ts",
+    "**/*.ts",
+    "**/*.tsx",
+    "../../packages/**/src/**/*.ts",
+    "../../packages/**/src/**/*.tsx",
+    ".next/types/**/*.ts",
+    ".next/dev/types/**/*.ts"
+  ],
+  "exclude": ["node_modules"]
+}

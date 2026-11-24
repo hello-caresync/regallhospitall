@@ -1,0 +1,8 @@
+{
+  "name": "regalhospital",
+  "pages_build_output_dir": ".open-next",
+  "compatibility_date": "2026-09-28",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ]
+}

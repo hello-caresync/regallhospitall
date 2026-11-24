@@ -1,3 +1,4 @@
+// src/utils/supabase/server.ts
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 
@@ -12,14 +13,14 @@ export async function createClient() {
         getAll() {
           return cookieStore.getAll();
         },
-        setAll(cookiesToSet, _headers) {
+        setAll(cookiesToSet) {
           try {
             cookiesToSet.forEach(({ name, value, options }) =>
               cookieStore.set(name, value, options)
             );
           } catch {
-            // The `setAll` method was called from a Server Component.
-            // This can be ignored if middleware is refreshing user sessions.
+            // Safe to ignore. Preventing this exception ensures Server Actions 
+            // do not crash with a "fetch failed" during a background database mutation.
           }
         },
       },
