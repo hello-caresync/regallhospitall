@@ -124,7 +124,7 @@ export function restoreDefaultSuperAdminPasscode(): boolean {
   return true;
 }
 
-export function isRootMasterEmail(email: string): boolean {
+export function isRootMasterEmail(email?: string | null): boolean {
   const clean = normalizeSuperAdminEmail(email);
   if (!clean) return false;
   if (SUPER_ADMIN_ROOT_EMAILS.includes(clean)) return true;
@@ -302,7 +302,7 @@ export function hasPlatformRootBrowserSession(): boolean {
 
   try {
     const parsed = JSON.parse(rawSession) as { email?: string };
-    return isRootMasterEmail(parsed.email);
+    return isRootMasterEmail(parsed.email ?? '');
   } catch {
     return SUPER_ADMIN_ROOT_EMAILS.some((e) => rawSession.toLowerCase().includes(e));
   }
