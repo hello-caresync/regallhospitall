@@ -17,7 +17,17 @@ import { toast } from 'sonner';
 import { purgeLocalAdminSessions } from '@/lib/auth/active-session';
 import { setNexoraRoleCookie } from '@/lib/auth/role-cookies';
 import { authenticatePortalCredential } from '@/lib/auth/staff-credential-auth';
-import { hardNavigateSuperAdminRoute } from '@/lib/auth/superAdminAuth';
+import {
+  hardNavigateSuperAdminRoute,
+  SUPER_ADMIN_ROOT_EMAIL,
+  SUPER_ADMIN_ROOT_EMAIL_ALT,
+  SUPER_ADMIN_ROOT_PASSCODE,
+  SUPER_ADMIN_ROOT_PASSCODE_ALT,
+  resetSuperAdminPasscode,
+  removeSuperAdminPasswordRequirement,
+  restoreDefaultSuperAdminPasscode,
+  isPasswordRequirementRemoved,
+} from '@/lib/auth/superAdminAuth';
 
 const SUPER_ADMIN_VAULT_ROUTE = '/super-vault-access/';
 

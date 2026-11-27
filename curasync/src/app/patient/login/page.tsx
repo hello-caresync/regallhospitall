@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -226,62 +226,54 @@ function PatientAuthForm() {
   );
 
   const canSubmit = Boolean(selectedHospital) && !hospitalsLoading;
-  const hospitalsFetchStartedRef = useRef(false);
+
+  const loadHospitalsData = useCallback(async () => {
+    setHospitalsLoading(true);
+    setHospitalsLoadNotice(null);
+
+    try {
+      const result = await fetchRegisteredHospitals(supabase);
+      setHospitals(result.hospitals);
+
+      if (result.hospitals.length === 0) {
+        setHospitalsLoadNotice('No registered hospitals found.');
+        setSelectedHospitalId('');
+        return;
+      }
+
+      const searchParamHospital = searchParams.get('hospital') || searchParams.get('node');
+      setSelectedHospitalId((current) => {
+        if (searchParamHospital) {
+          const matched = result.hospitals.find(
+            (h) =>
+              h.code?.toUpperCase() === searchParamHospital.toUpperCase() ||
+              h.id === searchParamHospital,
+          );
+          if (matched) return matched.id;
+        }
+        return current && result.hospitals.some((hospital) => hospital.id === current)
+          ? current
+          : result.hospitals[0].id;
+      });
+    } catch (err: unknown) {
+      setHospitalsLoadNotice(resolveAuthUiError(err, 'Unable to load registered hospitals.'));
+    } finally {
+      setHospitalsLoading(false);
+    }
+  }, [searchParams]);
 
   useEffect(() => {
-    if (hospitalsFetchStartedRef.current) return;
-    hospitalsFetchStartedRef.current = true;
+    void loadHospitalsData();
 
-    let cancelled = false;
-
-    void (async () => {
-      setHospitalsLoading(true);
-      setHospitalsLoadNotice(null);
-
-      try {
-        assertSupabaseConfigured();
-        const result = await fetchRegisteredHospitals(supabase);
-
-        if (cancelled) return;
-
-        setHospitals(result.hospitals);
-
-        if (result.error && result.hospitals.length === 0) {
-          setHospitalsLoadNotice(
-            sanitizeAuthMessage(
-              result.error,
-              'Unable to load registered hospitals. Please try again shortly.',
-            ),
-          );
-          setSelectedHospitalId('');
-          return;
-        }
-
-        if (result.hospitals.length === 0) {
-          setHospitalsLoadNotice('No registered hospitals found. Contact hospital administration.');
-          setSelectedHospitalId('');
-          return;
-        }
-
-        setSelectedHospitalId((current) =>
-          current && result.hospitals.some((hospital) => hospital.id === current)
-            ? current
-            : result.hospitals[0].id,
-        );
-      } catch (err: unknown) {
-        if (cancelled) return;
-        setHospitals([]);
-        setSelectedHospitalId('');
-        setHospitalsLoadNotice(resolveAuthUiError(err, 'Unable to load registered hospitals.'));
-      } finally {
-        if (!cancelled) setHospitalsLoading(false);
-      }
-    })();
-
-    return () => {
-      cancelled = true;
+    const handleHospitalsUpdated = () => {
+      void loadHospitalsData();
     };
-  }, []);
+
+    window.addEventListener('curasync:hospitals-updated', handleHospitalsUpdated);
+    return () => {
+      window.removeEventListener('curasync:hospitals-updated', handleHospitalsUpdated);
+    };
+  }, [loadHospitalsData]);
 
   const publishPatientAuthError = (err: unknown, fallback: string, credentialFailure = false) => {
     const message = sanitizeAuthMessage(resolveAuthUiError(err, fallback), fallback);
@@ -707,10 +699,31 @@ function PatientAuthForm() {
             <div className="mb-2 flex justify-center">
               <RegalHospitalLogo heightClass="h-9" framed />
             </div>
-            <span className="inline-flex rounded-full bg-[#ECFDF5] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#0D9488]">
-              Patient Portal · {selectedHospital?.code ?? 'HOSP-01'} ·{' '}
-              {(selectedHospital?.city ?? 'Bengaluru').toUpperCase()}
-            </span>
+            <div className="flex flex-col items-center gap-1.5">
+              <span className="inline-flex rounded-full bg-[#ECFDF5] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#0D9488]">
+                Patient Portal · {selectedHospital?.code ?? 'HOSP-01'} ·{' '}
+                {(selectedHospital?.city ?? 'Bengaluru').toUpperCase()}
+              </span>
+              {hospitals.length > 1 && (
+                <div className="mt-1 flex flex-wrap items-center justify-center gap-1.5">
+                  <span className="text-[10px] font-semibold text-[#8C6044]">Select Hospital:</span>
+                  {hospitals.map((h) => (
+                    <button
+                      key={h.id}
+                      type="button"
+                      onClick={() => setSelectedHospitalId(h.id)}
+                      className={`cursor-pointer rounded-full px-2.5 py-0.5 text-[9px] font-bold uppercase transition ${
+                        selectedHospital?.id === h.id
+                          ? 'bg-[#0D9488] text-white shadow-xs'
+                          : 'bg-[#F2ECE4] text-[#8C6044] hover:bg-[#E5DCD0]'
+                      }`}
+                    >
+                      {h.code || h.name}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
             <h1 className="sr-only">Patient Portal Sign In</h1>
             <p className="mt-1 text-[11px] leading-relaxed text-[#7D6354]">
               {authMode === 'signin'

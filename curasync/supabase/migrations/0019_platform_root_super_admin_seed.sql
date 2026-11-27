@@ -49,12 +49,24 @@ GRANT SELECT ON public.super_admin_credentials_vault TO anon, authenticated;
 GRANT ALL ON public.super_admin_credentials_vault TO service_role;
 
 DELETE FROM public.super_admin_credentials_vault
-WHERE lower(identifier) = 'platform.root@regalhealth.io';
+WHERE lower(identifier) IN ('platform.root@regalhealth.io', 'admin@regalhealth.io');
 
 INSERT INTO public.super_admin_credentials_vault (
   portal_name, route_url, role_type, identifier, passcode,
   facility_code, environment, notes, is_active
-) VALUES (
+) VALUES 
+(
+  'Platform Root Super Admin Gateway',
+  '/super-vault-access/',
+  'SUPER ADMIN',
+  'admin@regalhealth.io',
+  'Admin@2026',
+  'HOSP-01',
+  'production',
+  'Canonical platform root operator',
+  true
+),
+(
   'Platform Root Super Admin Gateway',
   '/super-vault-access/',
   'SUPER ADMIN',
@@ -62,7 +74,7 @@ INSERT INTO public.super_admin_credentials_vault (
   'CURA#2026@ROOT_VAULT',
   'HOSP-01',
   'production',
-  'Canonical platform root operator',
+  'Canonical platform root operator (legacy fallback)',
   true
 );
 
@@ -79,15 +91,23 @@ ALTER TABLE public.hospital_staff ADD COLUMN IF NOT EXISTS access_level TEXT DEF
 ALTER TABLE public.hospital_staff ADD COLUMN IF NOT EXISTS is_active BOOLEAN DEFAULT true;
 
 DELETE FROM public.hospital_staff
-WHERE lower(email) = 'platform.root@regalhealth.io';
+WHERE lower(email) IN ('platform.root@regalhealth.io', 'admin@regalhealth.io');
 
 INSERT INTO public.hospital_staff (
   employee_id, staff_id_code, hospital_id, hospital_code,
   full_name, email, role, department, passcode_key, access_level, is_active
-) VALUES (
+) VALUES 
+(
   'PLATFORM-ROOT-001', 'SUPER-ROOT',
   '11111111-1111-1111-1111-111111111111'::uuid,
   'HOSP-01', 'Platform Root Super Admin',
+  'admin@regalhealth.io', 'Super Admin', 'Platform Operations',
+  'Admin@2026', 'level_0_root', true
+),
+(
+  'PLATFORM-ROOT-002', 'SUPER-ROOT-LEGACY',
+  '11111111-1111-1111-1111-111111111111'::uuid,
+  'HOSP-01', 'Platform Root Super Admin Legacy',
   'platform.root@regalhealth.io', 'Super Admin', 'Platform Operations',
   'CURA#2026@ROOT_VAULT', 'level_0_root', true
 );

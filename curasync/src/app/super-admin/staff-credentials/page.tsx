@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import React, { Suspense, useState, useEffect, useMemo, useCallback } from 'react';
 import { useSearchParams } from 'next/navigation';
@@ -255,25 +255,16 @@ export function SuperAdminHospitalBlocksDashboard({
     setIsLoading(true);
     if (supabase) {
       try {
-        const [{ data: hospitalRows, error: hospitalsError }, staffResult] = await Promise.all([
-          supabase.from('hospitals').select('*').order('created_at', { ascending: true }),
+        const [loadedTenants, staffResult] = await Promise.all([
+          fetchSuperAdminHospitalTenants(supabase),
           fetchSuperAdminStaffCredentials(supabase),
         ]);
-
-        if (hospitalsError) {
-          console.warn('[super-admin] hospitals load error:', hospitalsError.message);
-        }
 
         if (staffResult.error) {
           console.warn('[super-admin] hospital_staff load error:', staffResult.error);
         }
 
-        let tenantRows = dedupeHospitalTenantsByCode(
-          (hospitalRows ?? [])
-            .map((row) => normalizeHospitalTenantRow(asRecord(row)))
-            .filter((row): row is SuperAdminHospitalTenant => row !== null)
-            .filter((row) => row.status.toLowerCase() !== 'inactive'),
-        ).filter(isVisibleSuperAdminTenant);
+        let tenantRows = loadedTenants;
 
         if (!tenantRows.some((tenant) => tenant.hospital_code === REGAL_HOSPITAL_CODE || tenant.id === REGAL_HOSPITAL_CODE)) {
           tenantRows = [FALLBACK_HOSPITAL, ...tenantRows];
@@ -330,16 +321,23 @@ export function SuperAdminHospitalBlocksDashboard({
         setHospitals(tenantRows);
       } catch (err) {
         console.error('Error fetching data from Supabase:', err);
-        setHospitals([FALLBACK_HOSPITAL]);
+        const fallbackTenants = await fetchSuperAdminHospitalTenants(null);
+        setHospitals(fallbackTenants.length > 0 ? fallbackTenants : [FALLBACK_HOSPITAL]);
       }
     } else {
-      setHospitals([FALLBACK_HOSPITAL]);
+      const fallbackTenants = await fetchSuperAdminHospitalTenants(null);
+      setHospitals(fallbackTenants.length > 0 ? fallbackTenants : [FALLBACK_HOSPITAL]);
     }
     setIsLoading(false);
   }, [requestedTenantIdentifier, excludeGlobalSuperAdminFromRoster]);
 
   useEffect(() => {
     loadPlatformData();
+
+    const handleHospitalsUpdated = () => {
+      void loadPlatformData();
+    };
+    window.addEventListener('curasync:hospitals-updated', handleHospitalsUpdated);
 
     if (supabase) {
       const channel = supabase
@@ -353,9 +351,14 @@ export function SuperAdminHospitalBlocksDashboard({
         .subscribe();
 
       return () => {
+        window.removeEventListener('curasync:hospitals-updated', handleHospitalsUpdated);
         supabase.removeChannel(channel);
       };
     }
+
+    return () => {
+      window.removeEventListener('curasync:hospitals-updated', handleHospitalsUpdated);
+    };
   }, [loadPlatformData]);
 
   useEffect(() => {

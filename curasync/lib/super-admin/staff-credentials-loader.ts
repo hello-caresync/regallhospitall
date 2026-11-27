@@ -96,24 +96,69 @@ function resolveHospitalIdFilters(activeHospitalId: string, activeHospitalCode: 
   return Array.from(filters);
 }
 
+const CUSTOM_STAFF_KEY = 'curasync_custom_staff';
+
+export function getCustomHospitalStaff(): SuperAdminStaffCredentialRow[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(CUSTOM_STAFF_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      return parsed
+        .map((row) => mapSuperAdminStaffCredentialRow(asRecord(row)))
+        .filter((row): row is SuperAdminStaffCredentialRow => row !== null);
+    }
+  } catch (err) {
+    console.warn('[super-admin] Error reading custom staff from storage:', err);
+  }
+  return [];
+}
+
+export function saveCustomHospitalStaff(staff: Record<string, unknown>): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const existing = getCustomHospitalStaff();
+    const mapped = mapSuperAdminStaffCredentialRow(staff);
+    if (!mapped) return;
+
+    const filtered = existing.filter(
+      (s) => s.id !== mapped.id && s.email.toLowerCase() !== mapped.email.toLowerCase(),
+    );
+    filtered.unshift(mapped);
+    localStorage.setItem(CUSTOM_STAFF_KEY, JSON.stringify(filtered));
+  } catch (err) {
+    console.warn('[super-admin] Error saving custom staff to storage:', err);
+  }
+}
+
 /**
- * Super Admin vault directory — reads exclusively from `public.hospital_staff`.
- * Never merges mock arrays or credential shadow tables.
+ * Super Admin vault directory — reads from `public.hospital_staff` and custom local staff.
  */
 export async function fetchSuperAdminStaffCredentials(
-  supabase: SupabaseClient,
+  supabase?: SupabaseClient | null,
 ): Promise<{ rows: SuperAdminStaffCredentialRow[]; error: string | null }> {
-  const { data, error } = await supabase
-    .from('hospital_staff')
-    .select(HOSPITAL_STAFF_DIRECTORY_COLUMNS)
-    .order('created_at', { ascending: false });
+  const localRows = getCustomHospitalStaff();
+  let remoteRows: SuperAdminStaffCredentialRow[] = [];
 
-  if (error) {
-    console.error('[super-admin] hospital_staff load failed:', error.message);
-    return { rows: [], error: error.message };
+  if (supabase) {
+    try {
+      const { data, error } = await supabase
+        .from('hospital_staff')
+        .select(HOSPITAL_STAFF_DIRECTORY_COLUMNS)
+        .order('created_at', { ascending: false });
+
+      if (!error && Array.isArray(data)) {
+        remoteRows = mapStaffCredentialRows(data);
+      }
+    } catch (err) {
+      console.warn('[super-admin] hospital_staff load failed:', err);
+    }
   }
 
-  return { rows: mapStaffCredentialRows(data), error: null };
+  const combined = [...localRows, ...remoteRows];
+  const deduped = dedupeStaffRows(combined as Record<string, unknown>[]);
+  return { rows: mapStaffCredentialRows(deduped), error: null };
 }
 
 /**

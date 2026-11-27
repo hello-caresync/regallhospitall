@@ -152,26 +152,109 @@ export async function fetchSuperAdminHospitalTenantByIdentifier(
   return normalizedFallback;
 }
 
-/** Load connected tenants strictly from `public.hospitals`. */
-export async function fetchSuperAdminHospitalTenants(
-  supabase: SupabaseClient,
-): Promise<SuperAdminHospitalTenant[]> {
-  const { data, error } = await supabase
-    .from('hospitals')
-    .select('id, hospital_code, name, city, status, facility_code, is_active')
-    .order('name', { ascending: true });
+const CUSTOM_HOSPITALS_KEY = 'curasync_custom_hospitals';
 
-  if (error) {
-    console.error('[super-admin] hospitals load failed:', error.message);
-    return [];
+export function getCustomHospitalTenants(): SuperAdminHospitalTenant[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(CUSTOM_HOSPITALS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      return parsed
+        .map((row) => normalizeHospitalTenantRow(asRecord(row)))
+        .filter((row): row is SuperAdminHospitalTenant => row !== null);
+    }
+  } catch (err) {
+    console.warn('[super-admin] Error reading custom hospitals from storage:', err);
+  }
+  return [];
+}
+
+export function saveCustomHospitalTenant(tenant: Partial<SuperAdminHospitalTenant>): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const existing = getCustomHospitalTenants();
+    const code = String(tenant.hospital_code ?? tenant.id ?? '').trim().toUpperCase();
+    if (!code) return;
+
+    const normalized: SuperAdminHospitalTenant = {
+      id: String(tenant.id ?? code),
+      hospital_code: code,
+      name: String(tenant.name ?? 'Hospital').trim(),
+      city: String(tenant.city ?? 'Bengaluru').trim(),
+      status: String(tenant.status ?? 'Active').trim(),
+      facility_code: tenant.facility_code ? String(tenant.facility_code).trim() : undefined,
+    };
+
+    const filtered = existing.filter(
+      (t) => t.hospital_code.toUpperCase() !== code && t.id !== normalized.id,
+    );
+    filtered.push(normalized);
+    localStorage.setItem(CUSTOM_HOSPITALS_KEY, JSON.stringify(filtered));
+  } catch (err) {
+    console.warn('[super-admin] Error saving custom hospital to storage:', err);
+  }
+}
+
+export function deleteCustomHospitalTenant(idOrCode: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const target = idOrCode.trim().toUpperCase();
+    const existing = getCustomHospitalTenants();
+    const filtered = existing.filter(
+      (t) => t.hospital_code.toUpperCase() !== target && t.id.toUpperCase() !== target,
+    );
+    localStorage.setItem(CUSTOM_HOSPITALS_KEY, JSON.stringify(filtered));
+  } catch (err) {
+    console.warn('[super-admin] Error deleting custom hospital from storage:', err);
+  }
+}
+
+/** Load connected tenants from `public.hospitals` and local persistent storage. */
+export async function fetchSuperAdminHospitalTenants(
+  supabase?: SupabaseClient | null,
+): Promise<SuperAdminHospitalTenant[]> {
+  const localHospitals = getCustomHospitalTenants();
+  let remoteRows: Record<string, unknown>[] = [];
+
+  if (supabase) {
+    try {
+      const { data, error } = await supabase
+        .from('hospitals')
+        .select('id, hospital_code, name, city, status, facility_code, is_active')
+        .order('name', { ascending: true });
+
+      if (!error && Array.isArray(data)) {
+        remoteRows = data as Record<string, unknown>[];
+      }
+    } catch (err) {
+      console.warn('[super-admin] hospitals load failed:', err);
+    }
   }
 
-  const normalized = (data ?? [])
+  const combined = [...remoteRows, ...localHospitals];
+  const normalized = combined
     .map((row) => normalizeHospitalTenantRow(asRecord(row)))
     .filter((row): row is SuperAdminHospitalTenant => row !== null)
     .filter((row) => row.status.toLowerCase() !== 'inactive');
 
-  return dedupeHospitalTenantsByCode(normalized).filter(isVisibleSuperAdminTenant);
+  let result = dedupeHospitalTenantsByCode(normalized).filter(isVisibleSuperAdminTenant);
+
+  if (!result.some((t) => t.hospital_code === REGAL_HOSPITAL_CODE || t.id === REGAL_HOSPITAL_CODE)) {
+    result = [
+      {
+        id: '11111111-1111-1111-1111-111111111111',
+        hospital_code: REGAL_HOSPITAL_CODE,
+        name: 'REGAL MULTISPECIALITY HOSPITAL',
+        city: 'Bengaluru, India',
+        status: 'Active Node',
+      },
+      ...result,
+    ];
+  }
+
+  return result;
 }
 
 /** Badge label for tenant cards — always `hospital_code`. */

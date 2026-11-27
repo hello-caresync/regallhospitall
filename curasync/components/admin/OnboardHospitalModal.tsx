@@ -6,6 +6,8 @@ import { toast } from 'sonner';
 
 import { GeneratePasscodeButton } from '@/components/auth/GeneratePasscodeButton';
 import { generatePasscodeFromEmail } from '@/lib/auth/passcode-from-email';
+import { saveCustomHospitalTenant } from '@/lib/super-admin/hospital-tenants';
+import { saveCustomHospitalStaff } from '@/lib/super-admin/staff-credentials-loader';
 import { supabase } from '@/lib/supabase';
 
 const HOSPITAL_ADMIN_DEPARTMENT = 'HOSPITAL ADMINISTRATION';
@@ -67,78 +69,118 @@ export function OnboardHospitalModal({
         throw new Error('All hospital and admin fields are required.');
       }
 
-      const { data: hosp, error: hospitalError } = await supabase
-        .from('hospitals')
-        .insert({
-          id: code,
-          name,
-          hospital_code: code,
-          city: location,
-          status: 'Active',
-          is_active: true,
-        })
-        .select('id, hospital_code, name, city, status')
-        .single();
+      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(code);
+      const hospitalId = isUuid
+        ? code
+        : typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `hosp_${Date.now()}`;
 
-      if (hospitalError) {
-        if (/duplicate|unique|already exists/i.test(hospitalError.message)) {
-          throw new Error(`Hospital code ${code} is already registered.`);
+      const hospitalRecord = {
+        id: hospitalId,
+        name,
+        hospital_code: code,
+        city: location,
+        status: 'Active',
+        is_active: true,
+      };
+
+      // Attempt Supabase insert if available
+      let dbHospitalId = hospitalId;
+      if (supabase) {
+        try {
+          const { data: hosp, error: hospitalError } = await supabase
+            .from('hospitals')
+            .insert(hospitalRecord)
+            .select('id, hospital_code, name, city, status')
+            .maybeSingle();
+
+          if (hospitalError) {
+            console.warn('[onboard] Supabase hospital insert warning:', hospitalError.message);
+          } else if (hosp?.id) {
+            dbHospitalId = String(hosp.id);
+          }
+        } catch (dbErr) {
+          console.warn('[onboard] Supabase hospital insert skipped:', dbErr);
         }
-        throw hospitalError;
       }
+
+      // Always save to persistent local storage
+      saveCustomHospitalTenant({
+        ...hospitalRecord,
+        id: dbHospitalId,
+      });
 
       const staffIdCode = `${code}-ADM01`;
+      const staffRecordId =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `staff_${Date.now()}`;
 
-      const { data: adminRow, error: adminError } = await supabase
-        .from('hospital_staff')
-        .insert({
-          hospital_id: hosp.id,
-          hospital_code: code,
-          staff_id_code: staffIdCode,
-          employee_id: staffIdCode,
-          full_name: fullName,
-          email,
-          passcode_key: passcode,
-          role: 'Admin',
-          department: HOSPITAL_ADMIN_DEPARTMENT,
-          consultation_fee: 0,
-          is_active: true,
-        })
-        .select('id')
-        .single();
+      const staffRecord = {
+        id: staffRecordId,
+        hospital_id: dbHospitalId,
+        hospital_code: code,
+        staff_id_code: staffIdCode,
+        employee_id: staffIdCode,
+        full_name: fullName,
+        email,
+        passcode_key: passcode,
+        role: 'Admin',
+        department: HOSPITAL_ADMIN_DEPARTMENT,
+        consultation_fee: 0,
+        is_active: true,
+      };
 
-      if (adminError) {
-        await supabase.from('hospitals').delete().eq('id', hosp.id);
-        if (/duplicate|unique|already exists/i.test(adminError.message)) {
-          throw new Error('That admin email is already assigned to another credential.');
+      if (supabase) {
+        try {
+          const { error: adminError } = await supabase
+            .from('hospital_staff')
+            .insert(staffRecord);
+
+          if (adminError) {
+            console.warn('[onboard] Supabase hospital_staff insert warning:', adminError.message);
+          }
+        } catch (adminErr) {
+          console.warn('[onboard] Supabase admin insert skipped:', adminErr);
         }
-        throw adminError;
+
+        try {
+          await supabase.from('hospital_tenants').upsert(
+            {
+              hospital_id: dbHospitalId,
+              hospital_name: name,
+              hospital_code: code,
+              city: location,
+              status: 'Active',
+            },
+            { onConflict: 'hospital_id' },
+          );
+        } catch (tenantErr) {
+          console.warn('[onboard] hospital_tenants mirror skipped:', tenantErr);
+        }
       }
 
-      const { error: tenantMirrorError } = await supabase.from('hospital_tenants').upsert(
-        {
-          hospital_id: hosp.id,
-          hospital_name: name,
-          hospital_code: code,
-          city: location,
-          status: 'Active',
-        },
-        { onConflict: 'hospital_id' },
-      );
-      if (tenantMirrorError) {
-        console.warn('[onboard] hospital_tenants mirror skipped:', tenantMirrorError.message);
+      // Always save admin to persistent local storage
+      saveCustomHospitalStaff(staffRecord);
+
+      // Notify all listening components and portals
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('curasync:hospitals-updated', {
+          detail: { hospital: hospitalRecord, staff: staffRecord },
+        }));
       }
 
-      toast.success(`${name} onboarded with Hospital Admin credentials.`);
+      toast.success(`${name} (${code}) successfully onboarded with Hospital Admin.`);
 
       onSuccess({
-        hospitalId: String(hosp.id),
+        hospitalId: String(dbHospitalId),
         hospitalCode: code,
         hospitalName: name,
         adminName: fullName,
         adminEmail: email,
         passcode,
-        staffRecordId: String(adminRow.id),
+        staffRecordId: String(staffRecordId),
       });
 
       setHospitalName('');

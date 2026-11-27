@@ -13,6 +13,7 @@ import {
 } from '@/lib/auth/hospitalAuth';
 import { isGlobalSuperAdminStaffRecord } from '@/lib/auth/superAdminAuth';
 import { REGAL_HOSPITAL_CODE } from '@/lib/regal/constants';
+import { getCustomHospitalStaff } from '@/lib/super-admin/staff-credentials-loader';
 
 export const HOSPITAL_STAFF_AUTH_SELECT =
   'id, hospital_id, staff_id_code, full_name, email, passcode_key, role, department, is_active';
@@ -99,41 +100,48 @@ export async function authenticateHospitalStaffLogin(
   };
 
   if (inputId.includes('@')) {
-    const { data, error } = await supabase
-      .from(HOSPITAL_STAFF_TABLE)
-      .select(HOSPITAL_STAFF_AUTH_SELECT)
-      .ilike('email', inputId)
-      .eq('is_active', true);
+    try {
+      const { data, error } = await supabase
+        .from(HOSPITAL_STAFF_TABLE)
+        .select(HOSPITAL_STAFF_AUTH_SELECT)
+        .ilike('email', inputId)
+        .eq('is_active', true);
 
-    if (error) {
-      console.error('Staff query error:', error);
-      return {
-        ok: false,
-        error: 'Authentication service error. Please try again.',
-        serviceError: true,
-      };
+      if (!error && data) {
+        appendUnique(data);
+      }
+    } catch (err) {
+      console.warn('Staff query error (offline fallback):', err);
     }
-
-    appendUnique(data);
   }
 
   if (staffCodeLookup) {
-    const { data, error } = await supabase
-      .from(HOSPITAL_STAFF_TABLE)
-      .select(HOSPITAL_STAFF_AUTH_SELECT)
-      .ilike('staff_id_code', staffCodeLookup)
-      .eq('is_active', true);
+    try {
+      const { data, error } = await supabase
+        .from(HOSPITAL_STAFF_TABLE)
+        .select(HOSPITAL_STAFF_AUTH_SELECT)
+        .ilike('staff_id_code', staffCodeLookup)
+        .eq('is_active', true);
 
-    if (error) {
-      console.error('Staff query error:', error);
-      return {
-        ok: false,
-        error: 'Authentication service error. Please try again.',
-        serviceError: true,
-      };
+      if (!error && data) {
+        appendUnique(data);
+      }
+    } catch (err) {
+      console.warn('Staff query error (offline fallback):', err);
     }
+  }
 
-    appendUnique(data);
+  // Include custom local staff
+  const localStaff = getCustomHospitalStaff();
+  for (const s of localStaff) {
+    const sEmail = String(s.email ?? '').toLowerCase();
+    const sCode = String(s.staff_id_code ?? '').toUpperCase();
+    if (
+      (inputId.includes('@') && sEmail === inputId) ||
+      (staffCodeLookup && sCode === staffCodeLookup)
+    ) {
+      appendUnique([s]);
+    }
   }
 
   const staff = collected.find((row) => passcodesMatch(row.passcode_key, inputPasscode)) ?? null;

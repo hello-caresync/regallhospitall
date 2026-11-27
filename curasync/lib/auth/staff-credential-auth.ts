@@ -2,6 +2,8 @@ import { createClient } from '@supabase/supabase-js';
 
 import { PROVISIONING_ACCESS_DENIED_MESSAGE } from '@/lib/auth/provisioning-gate';
 import { verifySuperAdminCredentials } from '@/lib/auth/superAdminAuth';
+import { getCustomHospitalTenants } from '@/lib/super-admin/hospital-tenants';
+import { getCustomHospitalStaff } from '@/lib/super-admin/staff-credentials-loader';
 import { buildSuperAdminUser } from './super-admin-auth';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
@@ -81,9 +83,18 @@ function isInactiveStaffStatus(status?: string): boolean {
 }
 
 async function lookupStaffByEmail(email: string): Promise<StaffCredentialRecord | null> {
-  if (!supabase) return null;
-
   const cleanEmail = email.trim().toLowerCase();
+
+  // 1. Check local custom staff records
+  const localStaff = getCustomHospitalStaff();
+  const matchedLocal = localStaff.find(
+    (s) => s.email && s.email.trim().toLowerCase() === cleanEmail,
+  );
+  if (matchedLocal) {
+    return normalizeRecord(matchedLocal);
+  }
+
+  if (!supabase) return null;
 
   for (const table of STAFF_TABLES) {
     const { data, error } = await supabase
@@ -185,7 +196,17 @@ function filterLoginHospitalOptions(
 export async function loadHospitalOptionsForLogin(): Promise<
   { id: string; name: string; location: string }[]
 > {
-  if (!supabase) return [];
+  const localHospitals = getCustomHospitalTenants().map((tenant) => ({
+    id: tenant.hospital_code || tenant.id,
+    name: tenant.name,
+    location: tenant.city || 'Bengaluru',
+  }));
+
+  if (!supabase) {
+    return localHospitals.length > 0
+      ? localHospitals
+      : [{ id: 'HOSP-01', name: 'Regal Hospital', location: 'Bengaluru' }];
+  }
 
   const { data: hospitals } = await supabase
     .from('hospitals')
@@ -198,7 +219,14 @@ export async function loadHospitalOptionsForLogin(): Promise<
       name: String(row.name),
       location: String(row.city ?? 'Bengaluru'),
     }));
-    const filtered = filterLoginHospitalOptions(mapped);
+    const combined = [...localHospitals, ...mapped];
+    const seen = new Set<string>();
+    const deduped = combined.filter((item) => {
+      if (seen.has(item.id)) return false;
+      seen.add(item.id);
+      return true;
+    });
+    const filtered = filterLoginHospitalOptions(deduped);
     if (filtered.length > 0) return filtered;
   }
 
@@ -213,7 +241,14 @@ export async function loadHospitalOptionsForLogin(): Promise<
       name: String(row.hospital_name),
       location: String(row.city ?? 'Bengaluru'),
     }));
-    const filtered = filterLoginHospitalOptions(mapped);
+    const combined = [...localHospitals, ...mapped];
+    const seen = new Set<string>();
+    const deduped = combined.filter((item) => {
+      if (seen.has(item.id)) return false;
+      seen.add(item.id);
+      return true;
+    });
+    const filtered = filterLoginHospitalOptions(deduped);
     if (filtered.length > 0) return filtered;
   }
 
@@ -238,10 +273,13 @@ export async function loadHospitalOptionsForLogin(): Promise<
           location: 'Bengaluru',
         }));
 
-      const filtered = filterLoginHospitalOptions(options);
+      const combined = [...localHospitals, ...options];
+      const filtered = filterLoginHospitalOptions(combined);
       if (filtered.length > 0) return filtered;
     }
   }
 
-  return [];
+  return localHospitals.length > 0
+    ? localHospitals
+    : [{ id: 'HOSP-01', name: 'Regal Hospital', location: 'Bengaluru' }];
 }
