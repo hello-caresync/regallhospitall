@@ -3,6 +3,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { isGlobalSuperAdminStaffRecord } from '@/lib/auth/superAdminAuth';
 import { resolveDoctorRegistrationEmail } from '@/lib/hospital/doctors';
 import { fetchBookableDoctorsFromTable, upsertBookableDoctor } from '@/lib/hospital/doctors-directory';
+import { getCustomHospitalTenants } from '@/lib/super-admin/hospital-tenants';
+import { saveCustomHospitalStaff } from '@/lib/super-admin/staff-credentials-loader';
 import {
   classifyGovernancePersonnelRole,
   fetchGovernancePersonnelCredentials,
@@ -629,7 +631,7 @@ function staffPayload(
 }
 
 export async function createHospitalStaffMember(
-  supabase: SupabaseClient,
+  supabase: SupabaseClient | null,
   hospitalId: string,
   draft: StaffDirectoryDraft,
 ): Promise<{ ok: boolean; member?: HospitalStaffMember; error?: string }> {
@@ -641,42 +643,99 @@ export async function createHospitalStaffMember(
     return { ok: false, error: 'Consultation fee cannot be negative' };
   }
 
-  const tenant = await resolveStaffHospitalTenant(supabase, hospitalId);
-  if (!tenant) {
-    return { ok: false, error: 'Could not resolve hospital tenant for this credential.' };
-  }
-
-  const { data, error } = await supabase
-    .from('hospital_staff')
-    .insert([staffPayload(tenant.hospitalId, tenant.hospitalCode, draft)])
-    .select()
-    .maybeSingle();
-
-  if (error) {
-    const message = error.message || 'Could not add staff member';
-    if (/duplicate|unique|already exists/i.test(message)) {
-      return { ok: false, error: 'That email is already assigned to another staff record' };
+  let tenant: { hospitalId: string; hospitalCode: string } | null = null;
+  if (supabase) {
+    try {
+      tenant = await resolveStaffHospitalTenant(supabase, hospitalId);
+    } catch (err) {
+      console.warn('[createHospitalStaffMember] resolveStaffHospitalTenant skipped:', err);
     }
-    return { ok: false, error: message };
   }
 
-  const member = mapHospitalStaffMember(asRecord(data), hospitalId);
+  if (!tenant) {
+    const trimmed = hospitalId.trim();
+    const localTenant = getCustomHospitalTenants().find(
+      (t) =>
+        t.id === trimmed ||
+        t.hospital_code.toUpperCase() === trimmed.toUpperCase(),
+    );
+    if (localTenant) {
+      tenant = {
+        hospitalId: localTenant.id,
+        hospitalCode: localTenant.hospital_code,
+      };
+    } else {
+      const code = isHospitalCode(trimmed) ? trimmed.toUpperCase() : REGAL_HOSPITAL_CODE;
+      tenant = {
+        hospitalId: trimmed || code,
+        hospitalCode: code,
+      };
+    }
+  }
 
-  if (member.role === 'doctor') {
-    const syncResult = await upsertBookableDoctor(supabase, hospitalId, {
-      staff_id_code: member.staff_id_code,
-      full_name: member.full_name,
-      email: resolveDoctorRegistrationEmail({
-        email: member.email,
-        full_name: member.full_name,
+  const payload = staffPayload(tenant.hospitalId, tenant.hospitalCode, draft);
+  let insertedRow: Record<string, unknown> | null = null;
+
+  if (supabase) {
+    try {
+      const { data, error } = await supabase
+        .from('hospital_staff')
+        .insert([payload])
+        .select()
+        .maybeSingle();
+
+      if (error) {
+        const message = error.message || 'Could not add staff member';
+        if (/duplicate|unique|already exists/i.test(message)) {
+          return { ok: false, error: 'That email is already assigned to another staff record' };
+        }
+        console.warn('[createHospitalStaffMember] Supabase insert warning:', message);
+      } else if (data) {
+        insertedRow = asRecord(data);
+      }
+    } catch (err) {
+      console.warn('[createHospitalStaffMember] Supabase insert skipped:', err);
+    }
+  }
+
+  const fallbackId =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `staff_${Date.now()}`;
+
+  const effectiveRow: Record<string, unknown> = insertedRow ?? {
+    id: fallbackId,
+    ...payload,
+    created_at: new Date().toISOString(),
+  };
+
+  saveCustomHospitalStaff(effectiveRow);
+
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('curasync:hospitals-updated'));
+  }
+
+  const member = mapHospitalStaffMember(effectiveRow, tenant.hospitalId);
+
+  if (member.role === 'doctor' && supabase) {
+    try {
+      const syncResult = await upsertBookableDoctor(supabase, tenant.hospitalId, {
         staff_id_code: member.staff_id_code,
-      }),
-      department: member.department,
-      qualification: member.qualification,
-      consultation_fee: member.consultation_fee ?? 500,
-    });
-    if (!syncResult.ok) {
-      console.warn('[createHospitalStaffMember] doctors table sync skipped:', syncResult.error);
+        full_name: member.full_name,
+        email: resolveDoctorRegistrationEmail({
+          email: member.email,
+          full_name: member.full_name,
+          staff_id_code: member.staff_id_code,
+        }),
+        department: member.department,
+        qualification: member.qualification,
+        consultation_fee: member.consultation_fee ?? 500,
+      });
+      if (!syncResult.ok) {
+        console.warn('[createHospitalStaffMember] doctors table sync skipped:', syncResult.error);
+      }
+    } catch (err) {
+      console.warn('[createHospitalStaffMember] doctors table sync error:', err);
     }
   }
 

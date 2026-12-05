@@ -189,7 +189,12 @@ export function OnboardHospitalModal({
       setAdminPasscode('');
       onClose();
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Failed to onboard hospital.';
+      const message =
+        err instanceof Error
+          ? err.message
+          : typeof err === 'object' && err !== null && 'message' in err && typeof (err as { message: unknown }).message === 'string'
+            ? (err as { message: string }).message
+            : 'Failed to onboard hospital.';
       setError(message);
       toast.error(message);
     } finally {

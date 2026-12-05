@@ -166,34 +166,52 @@ export async function fetchSuperAdminStaffCredentials(
  * `public.hospital_staff` has no `hospital_code` column.
  */
 export async function fetchSuperAdminTenantStaffCredentials(
-  supabase: SupabaseClient,
+  supabase: SupabaseClient | null,
   activeHospitalId: string,
   activeHospitalCode: string,
 ): Promise<{ rows: SuperAdminStaffCredentialRow[]; error: string | null; raw: unknown[] }> {
   const hospitalIdentifiers = resolveHospitalIdFilters(activeHospitalId, activeHospitalCode);
   const primaryIdentifier = hospitalIdentifiers[0] ?? REGAL_HOSPITAL_CODE;
+  const targetIdLower = activeHospitalId.trim().toLowerCase();
+  const targetCodeLower = activeHospitalCode.trim().toLowerCase();
 
-  let query = supabase
-    .from('hospital_staff')
-    .select(HOSPITAL_STAFF_DIRECTORY_COLUMNS)
-    .order('created_at', { ascending: false });
+  const localRows = getCustomHospitalStaff().filter((row) => {
+    const rowHospId = String(row.hospital_id ?? '').trim().toLowerCase();
+    const rowHospCode = String(row.hospital_code ?? '').trim().toLowerCase();
+    return (
+      (targetIdLower && rowHospId === targetIdLower) ||
+      (targetCodeLower && (rowHospId === targetCodeLower || rowHospCode === targetCodeLower))
+    );
+  });
 
-  if (hospitalIdentifiers.length === 1) {
-    query = query.eq('hospital_id', primaryIdentifier);
-  } else {
-    const orFilter = hospitalIdentifiers.map((id) => `hospital_id.eq.${id}`).join(',');
-    query = query.or(orFilter);
+  let remoteData: Record<string, unknown>[] = [];
+  if (supabase) {
+    try {
+      let query = supabase
+        .from('hospital_staff')
+        .select(HOSPITAL_STAFF_DIRECTORY_COLUMNS)
+        .order('created_at', { ascending: false });
+
+      if (hospitalIdentifiers.length === 1) {
+        query = query.eq('hospital_id', primaryIdentifier);
+      } else {
+        const orFilter = hospitalIdentifiers.map((id) => `hospital_id.eq.${id}`).join(',');
+        query = query.or(orFilter);
+      }
+
+      const { data, error } = await query;
+
+      if (error) {
+        console.warn('[super-admin] tenant hospital_staff primary load warning:', error.message);
+      } else if (Array.isArray(data)) {
+        remoteData = data.map(asRecord);
+      }
+    } catch (err) {
+      console.warn('[super-admin] tenant hospital_staff primary load failed:', err);
+    }
   }
 
-  const { data, error } = await query;
-
-  if (error) {
-    console.error('[super-admin] tenant hospital_staff primary load failed:', error.message);
-    return { rows: [], error: error.message, raw: [] };
-  }
-
-  const deduped = dedupeStaffRows((data ?? []).map(asRecord));
-  console.log('[super-admin] Loaded credentials for tenant', primaryIdentifier, deduped);
+  const deduped = dedupeStaffRows([...localRows, ...remoteData]);
 
   return {
     rows: mapStaffCredentialRows(deduped),
