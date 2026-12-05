@@ -94,7 +94,7 @@ export function buildDoctorSessionForCookie(session: DoctorSession): DoctorSessi
 
 /** Authenticate clinician against `public.hospital_staff` (role = doctor). */
 export async function authenticateDoctorCredential(
-  supabase: SupabaseClient,
+  supabase: SupabaseClient | null,
   identifierInput: string,
   passcodeInput: string,
   hospital?: { id?: string | null; code?: string | null },

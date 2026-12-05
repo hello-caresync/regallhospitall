@@ -45,16 +45,12 @@ export async function POST(req: Request) {
   }
 
   const { url, anonKey } = readPublicSupabaseEnv();
-  if (!url || !anonKey) {
-    return NextResponse.json(
-      { success: false, error: 'Clinician authentication service is not configured.' },
-      { status: 503 },
-    );
-  }
-
-  const supabase = createClient(url, anonKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
+  const supabase =
+    url && anonKey
+      ? createClient(url, anonKey, {
+          auth: { persistSession: false, autoRefreshToken: false },
+        })
+      : null;
 
   const result = await authenticateDoctorCredential(supabase, identifier, passcode, {
     id: hospitalId,

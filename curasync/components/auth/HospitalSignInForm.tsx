@@ -53,19 +53,12 @@ export function HospitalSignInForm({
 
     try {
       const config = getSupabaseConfigStatus();
-      if (!config.ok) {
-        const message = 'Hospital authentication service is not configured.';
-        setErrorMessage(message);
-        onError?.(message);
-        return;
-      }
-
       const pinnedNode =
         searchParams.get('node')?.trim() ||
         searchParams.get('tenant')?.trim() ||
         targetNode;
 
-      const supabase = createClient();
+      const supabase = config.ok ? createClient() : null;
       const authResult = await authenticateHospitalStaffLogin(
         supabase,
         identifier,

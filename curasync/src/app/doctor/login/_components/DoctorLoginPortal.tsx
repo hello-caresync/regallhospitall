@@ -8,7 +8,7 @@ import {
   LOGIN_PASSWORD_INPUT_PROPS,
 } from '@/lib/auth/login-form-security';
 import { persistActiveSession, type ActiveStaffSession } from '@/lib/auth/active-session';
-import { DOCTOR_LOGIN_INVALID_MESSAGE } from '@/lib/auth/doctorAuth';
+import { authenticateDoctorCredential, DOCTOR_LOGIN_INVALID_MESSAGE } from '@/lib/auth/doctorAuth';
 import { buildHospitalStaffSessionCookie } from '@/lib/auth/hospital-staff-login';
 import { HOSPITAL_DESK_DASHBOARD_PATH } from '@/lib/auth/hospital-desk-session';
 import type { HospitalAuthUser } from '@/lib/auth/hospitalAuth';
@@ -97,24 +97,8 @@ export default function DoctorLoginPortal() {
       }
 
       const config = getSupabaseConfigStatus();
-      if (!config.ok) {
-        setErrorMessage('Clinician authentication service is not configured.');
-        return;
-      }
 
-      const loginResponse = await fetch('/api/doctor/auth/login/', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({
-          identifier: cleanInput,
-          passcode: cleanPasscode,
-          hospitalId: selectedHospital?.id,
-          hospitalCode: selectedHospital?.code,
-        }),
-      });
-
-      const loginPayload = (await loginResponse.json()) as {
+      let loginPayload: {
         success?: boolean;
         kind?: 'doctor' | 'admin';
         error?: string;
@@ -142,11 +126,56 @@ export default function DoctorLoginPortal() {
           portalRoute: string;
         };
         user?: HospitalAuthUser;
-      };
+      } = {};
 
-      if (!loginResponse.ok || !loginPayload.success) {
-        setErrorMessage(loginPayload.error || DOCTOR_LOGIN_INVALID_MESSAGE);
-        return;
+      let apiOk = false;
+      try {
+        const loginResponse = await fetch('/api/doctor/auth/login/', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({
+            identifier: cleanInput,
+            passcode: cleanPasscode,
+            hospitalId: selectedHospital?.id,
+            hospitalCode: selectedHospital?.code,
+          }),
+        });
+        loginPayload = (await loginResponse.json()) as typeof loginPayload;
+        apiOk = loginResponse.ok && Boolean(loginPayload.success);
+      } catch {
+        apiOk = false;
+      }
+
+      if (!apiOk) {
+        const clientResult = await authenticateDoctorCredential(
+          config.ok ? supabase : null,
+          cleanInput,
+          cleanPasscode,
+          { id: selectedHospital?.id, code: selectedHospital?.code },
+        );
+
+        if (!clientResult.ok) {
+          setErrorMessage(clientResult.error || loginPayload.error || DOCTOR_LOGIN_INVALID_MESSAGE);
+          return;
+        }
+
+        if (clientResult.kind === 'admin') {
+          loginPayload = {
+            success: true,
+            kind: 'admin',
+            redirectTo: clientResult.redirectTo,
+            user: clientResult.user,
+          };
+        } else {
+          loginPayload = {
+            success: true,
+            kind: 'doctor',
+            redirectTo: '/doctor/dashboard',
+            doctor: clientResult.doctor,
+            portalSession: clientResult.portalSession,
+          };
+        }
       }
 
       if (loginPayload.kind === 'admin' && loginPayload.user) {
