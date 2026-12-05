@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -626,8 +626,21 @@ function inr(amount: number): string {
   }).format(Number.isFinite(amount) ? amount : 0);
 }
 
+import { getCustomHospitalTenants } from '@/lib/super-admin/hospital-tenants';
+
+function resolveTenantInfo(hospitalId: string): { code: string; name?: string } {
+  const custom = getCustomHospitalTenants().find(
+    (t) => t.id === hospitalId || t.hospital_code.toUpperCase() === hospitalId.toUpperCase(),
+  );
+  if (custom) {
+    return { code: custom.hospital_code, name: custom.name };
+  }
+  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(hospitalId);
+  return { code: isUuid ? 'HOSP-01' : hospitalId || 'HOSP-01' };
+}
+
 function nodeCodeFor(hospitalId: string): string {
-  return hospitalId;
+  return resolveTenantInfo(hospitalId).code;
 }
 
 const WALK_IN_TOKEN_PREFIX = 'NX-WLK';
@@ -2088,10 +2101,15 @@ function HospitalMasterDashboard() {
     }
 
     void (async () => {
+      const resolvedTenant = resolveTenantInfo(hospitalId);
       const nextHospital: HospitalInfo = {
         id: hospitalId,
-        nodeCode: nodeCodeFor(hospitalId),
-        name: session.hospital_name || 'Hospital Node',
+        nodeCode: resolvedTenant.code,
+        name:
+          resolvedTenant.name ||
+          (session.hospital_name && session.hospital_name !== 'Hospital Node'
+            ? session.hospital_name
+            : 'Regal Hospital'),
         adminName: session.full_name || 'Hospital User',
         adminEmail: session.email || '',
       };
@@ -3753,13 +3771,13 @@ function HospitalMasterDashboard() {
                   {hospitalInfo.name || 'Regal Multispeciality Hospital'}
                 </h2>
                 <span className="shrink-0 rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[10px] font-bold text-slate-600">
-                  {hospitalInfo.nodeCode || hospitalInfo.id || 'HOSP-01'}
+                  {hospitalInfo.nodeCode || 'HOSP-01'}
                 </span>
               </div>
               <div className="mt-1 flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-100 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                  Node: {hospitalInfo.id || 'HOSP-01'} · Operational
+                  Operational
                 </span>
                 <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-500">
                   Section: {navLinks.find((item) => item.id === activeTab)?.label ?? 'Dashboard'}

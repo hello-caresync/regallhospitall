@@ -18,6 +18,7 @@ import {
   type StaffDirectoryDraft,
   type StaffRole,
 } from '@/lib/hospital/staff-directory';
+import { getCustomHospitalStaff } from '@/lib/super-admin/staff-credentials-loader';
 import { HOSPITAL_TENANT_ID } from '@/lib/regal/constants';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
@@ -99,21 +100,83 @@ export function DoctorsStaffCommandCenter({
     onRosterChangedRef.current?.(members.map(toDashboardStaffRow));
   }, [members]);
 
+  const readLocalMembers = useCallback((): HospitalStaffMember[] => {
+    const target = nodeId.trim().toLowerCase();
+    return getCustomHospitalStaff()
+      .filter((row) => {
+        const rowHosp = String(row.hospital_id ?? '').trim().toLowerCase();
+        const rowCode = String(row.hospital_code ?? '').trim().toLowerCase();
+        return !rowHosp || rowHosp === target || rowCode === target;
+      })
+      .map((row) => {
+        const rawRole = String(row.role ?? 'staff').trim();
+        const lowerRole = rawRole.toLowerCase();
+        const role: StaffRole = lowerRole.includes('admin')
+          ? 'admin'
+          : lowerRole.includes('doctor')
+            ? 'doctor'
+            : 'staff';
+        return {
+          id: String(row.id ?? ''),
+          hospital_id: String(row.hospital_id ?? nodeId),
+          staff_id_code: String(row.staff_id_code ?? '').trim(),
+          full_name: String(row.full_name ?? '').trim(),
+          email: String(row.email ?? '').trim().toLowerCase(),
+          passcode_key: String(row.passcode_key ?? '').trim(),
+          role,
+          raw_role: rawRole,
+          department: String(row.department ?? 'Operations').trim(),
+          qualification: '',
+          consultation_fee: role === 'doctor' ? 500 : null,
+          is_active: row.is_active !== false,
+        };
+      });
+  }, [nodeId]);
+
   const fetchHospitalStaffDirectory = useCallback(
     async (silent = false) => {
-      if (!supabase) return;
+      const localRows = readLocalMembers();
+      if (localRows.length > 0) {
+        setMembers((prev) => (prev.length > 0 ? prev : localRows));
+        setIsLoading(false);
+      }
+
+      if (!supabase) {
+        setMembers(localRows);
+        setIsLoading(false);
+        setIsRefreshing(false);
+        return;
+      }
+
       if (!silent) setIsRefreshing(true);
       try {
-        const rows = await fetchCommandCenterPersonnel(supabase, nodeId);
-        setMembers(rows);
+        const timeoutPromise = new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error('Staff directory sync timeout')), 5000),
+        );
+        const rows = await Promise.race([
+          fetchCommandCenterPersonnel(supabase, nodeId),
+          timeoutPromise,
+        ]);
+
+        const merged = [...rows];
+        for (const localRow of localRows) {
+          if (
+            localRow.email &&
+            !merged.some((r) => r.email.toLowerCase() === localRow.email.toLowerCase())
+          ) {
+            merged.push(localRow);
+          }
+        }
+        setMembers(merged);
       } catch (err: unknown) {
-        toast.error(err instanceof Error ? err.message : 'Unable to load staff directory');
+        console.warn('DoctorsStaffCommandCenter using local fallback:', err);
+        setMembers((prev) => (prev.length > 0 ? prev : localRows));
       } finally {
         setIsLoading(false);
         setIsRefreshing(false);
       }
     },
-    [nodeId],
+    [nodeId, readLocalMembers],
   );
 
   useEffect(() => {
@@ -210,11 +273,11 @@ export function DoctorsStaffCommandCenter({
 
   const handleSave = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!supabase || isSaving) return;
+    if (isSaving) return;
     setIsSaving(true);
     try {
       const result =
-        editor && editor !== 'create'
+        editor && editor !== 'create' && supabase
           ? await saveDirectoryProfile(supabase, nodeId, editor, draft)
           : await createHospitalStaffMember(supabase, nodeId, draft);
       if (!result.ok) {
@@ -243,7 +306,7 @@ export function DoctorsStaffCommandCenter({
       <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-            Doctors &amp; Staff Command Center · Node: {nodeId} ({hospitalName})
+            Doctors &amp; Staff Command Center · {hospitalName}
           </div>
           <h3 className="mt-1 text-lg font-black text-slate-900">Doctors &amp; Staff Directory</h3>
           <p className="text-xs text-slate-500">
