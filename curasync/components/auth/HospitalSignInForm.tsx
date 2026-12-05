@@ -56,7 +56,7 @@ export function HospitalSignInForm({
       const pinnedNode =
         searchParams.get('node')?.trim() ||
         searchParams.get('tenant')?.trim() ||
-        targetNode;
+        null;
 
       const supabase = config.ok ? createClient() : null;
       const authResult = await authenticateHospitalStaffLogin(

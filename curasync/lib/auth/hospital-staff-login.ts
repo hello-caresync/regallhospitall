@@ -213,7 +213,10 @@ export async function authenticateHospitalStaffLogin(
     return { ok: false, error: HOSPITAL_LOGIN_INVALID_MESSAGE };
   }
 
-  if (!staffMatchesLoginTargetNode(String(staff.hospital_id ?? ''), targetNode)) {
+  if (
+    !staffMatchesLoginTargetNode(String(staff.hospital_id ?? ''), targetNode) &&
+    !staffMatchesLoginTargetNode(String(staff.hospital_code ?? ''), targetNode)
+  ) {
     return { ok: false, error: HOSPITAL_LOGIN_INVALID_MESSAGE };
   }
 
