@@ -56,21 +56,35 @@ export function isGlobalSuperAdminStaffRecord(row: {
   email?: string | null;
   role?: string | null;
   staff_type?: string | null;
+  staff_id_code?: string | null;
 }): boolean {
-  const email = normalizeSuperAdminEmail(row.email);
-  if (isRootMasterEmail(email)) return true;
-
   const role = String(row.role ?? row.staff_type ?? '')
     .trim()
     .toUpperCase()
     .replace(/\s+/g, '_');
 
-  return (
+  if (
     role === 'SUPER_ADMIN' ||
     role === 'SUPERADMIN' ||
     role.includes('SUPER_ADMIN') ||
     role.includes('SUPERADMIN')
-  );
+  ) {
+    return true;
+  }
+
+  const staffCode = String(row.staff_id_code ?? '').trim().toUpperCase();
+  if (staffCode === 'SUPER-ROOT' || staffCode.startsWith('PLATFORM-ROOT')) {
+    return true;
+  }
+
+  // If the row is explicitly a local hospital role (e.g. Admin, Doctor, Nurse),
+  // do not block it from hospital portal login even if the email matches a root alias.
+  if (role && ['ADMIN', 'DOCTOR', 'NURSE', 'STAFF', 'PHARMACIST', 'RECEPTIONIST'].includes(role)) {
+    return false;
+  }
+
+  const email = normalizeSuperAdminEmail(row.email);
+  return isRootMasterEmail(email);
 }
 
 export type SuperAdminSessionPayload = {

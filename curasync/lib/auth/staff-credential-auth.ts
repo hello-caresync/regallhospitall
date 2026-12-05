@@ -42,7 +42,7 @@ function normalizeRecord(row: Record<string, unknown>): StaffCredentialRecord {
     staff_type: String(row.staff_type ?? row.role ?? ''),
     department: String(row.department ?? ''),
     email: String(row.email ?? '').toLowerCase(),
-    temporary_passcode: String(row.temporary_passcode ?? row.passcode ?? ''),
+    temporary_passcode: String(row.temporary_passcode ?? row.passcode ?? row.passcode_key ?? ''),
     phone: row.phone ? String(row.phone) : undefined,
     portal_access: String(row.portal_access ?? '/dashboard'),
     status: row.status ? String(row.status) : undefined,
@@ -96,16 +96,20 @@ async function lookupStaffByEmail(email: string): Promise<StaffCredentialRecord 
 
   if (!supabase) return null;
 
-  for (const table of STAFF_TABLES) {
-    const { data, error } = await supabase
-      .from(table)
-      .select('*')
-      .eq('email', cleanEmail)
-      .maybeSingle();
+  try {
+    for (const table of STAFF_TABLES) {
+      const { data, error } = await supabase
+        .from(table)
+        .select('*')
+        .eq('email', cleanEmail)
+        .maybeSingle();
 
-    if (!error && data) {
-      return normalizeRecord(data as Record<string, unknown>);
+      if (!error && data) {
+        return normalizeRecord(data as Record<string, unknown>);
+      }
     }
+  } catch (err) {
+    console.warn('[staff-credential-auth] Supabase lookup skipped:', err);
   }
 
   return null;
@@ -140,13 +144,14 @@ export async function authenticatePortalCredential(params: {
     return authenticateSuperAdminLogin(cleanEmail, cleanPasscode);
   }
 
-  if (!supabase) {
-    return { ok: false, error: 'Database client unavailable. Please check configuration.' };
-  }
-
   const user = await lookupStaffByEmail(cleanEmail);
   if (!user) {
-    return { ok: false, error: PROVISIONING_ACCESS_DENIED_MESSAGE };
+    return {
+      ok: false,
+      error: supabase
+        ? PROVISIONING_ACCESS_DENIED_MESSAGE
+        : 'Database client unavailable and no local credential found.',
+    };
   }
 
   if (!matchesScope(user, params.scope)) {
