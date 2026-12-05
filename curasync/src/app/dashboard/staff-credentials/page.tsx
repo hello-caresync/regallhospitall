@@ -33,6 +33,7 @@ import { PhoneNumberInput } from '@/components/ui/PhoneNumberInput';
 import { GeneratePasscodeButton } from '@/components/auth/GeneratePasscodeButton';
 import { generatePasscodeFromEmail } from '@/lib/auth/passcode-from-email';
 import { StaffProvisioningModal } from '@/components/hospital/StaffProvisioningModal';
+import { getCustomHospitalStaff } from '@/lib/super-admin/staff-credentials-loader';
 import { HOSPITAL_TENANT_ID, REGAL_HOSPITAL_NAME } from '@/lib/regal/constants';
 import {
   UserPlus,
@@ -179,11 +180,56 @@ export default function IdentityAccessGovernanceVault() {
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
-      const hospitalNodeId =
-        (await resolveHospitalUuid(supabase, HOSPITAL_TENANT_ID)) || HOSPITAL_TENANT_ID;
+      const session = readHospitalAppSession();
+      const activeHospitalId = session?.hospital_id?.trim() || HOSPITAL_TENANT_ID;
+      let hospitalNodeId = activeHospitalId;
+      let rawCredentialRows: Record<string, unknown>[] = [];
+      let vendorRows: Record<string, unknown>[] = [];
+      let staffMembers: Awaited<ReturnType<typeof fetchGovernanceVaultDirectory>>['staffMembers'] = [];
+      let errors: string[] = [];
 
-      const { credentialRows: rawCredentialRows, vendorRows, staffMembers, errors } =
-        await fetchGovernanceVaultDirectory(supabase, hospitalNodeId);
+      if (supabase) {
+        try {
+          const timeoutPromise = new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error('Governance directory sync timeout')), 5000),
+          );
+
+          const resolved = await Promise.race([
+            (async () => {
+              const id = (await resolveHospitalUuid(supabase, activeHospitalId)) || activeHospitalId;
+              const dir = await fetchGovernanceVaultDirectory(supabase, id);
+              return { id, dir };
+            })(),
+            timeoutPromise,
+          ]);
+
+          hospitalNodeId = resolved.id;
+          rawCredentialRows = resolved.dir.credentialRows;
+          vendorRows = resolved.dir.vendorRows;
+          staffMembers = resolved.dir.staffMembers;
+          errors = resolved.dir.errors;
+        } catch (syncErr) {
+          console.warn('Governance directory using local fallback:', syncErr);
+        }
+      }
+
+      // Merge locally provisioned staff/admins for this hospital
+      const localStaff = getCustomHospitalStaff().filter((row) => {
+        const rowHosp = String(row.hospital_id ?? '').trim().toLowerCase();
+        const rowCode = String(row.hospital_code ?? '').trim().toLowerCase();
+        const target = activeHospitalId.toLowerCase();
+        const resolvedTarget = hospitalNodeId.toLowerCase();
+        return !rowHosp || rowHosp === target || rowHosp === resolvedTarget || rowCode === target;
+      });
+      for (const localRow of localStaff) {
+        const localEmail = String(localRow.email ?? '').trim().toLowerCase();
+        if (
+          localEmail &&
+          !rawCredentialRows.some((r) => String(r.email ?? '').trim().toLowerCase() === localEmail)
+        ) {
+          rawCredentialRows.push(localRow);
+        }
+      }
 
       if (errors.length > 0) {
         console.warn('Governance directory partial load:', errors);

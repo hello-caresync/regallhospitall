@@ -2088,14 +2088,6 @@ function HospitalMasterDashboard() {
     }
 
     void (async () => {
-      if (canManageStaffCredentials(session)) {
-        const completed = await isHospitalSetupCompleted(hospitalId);
-        if (!completed) {
-          router.replace(`/dashboard/staff-credentials?hospitalId=${encodeURIComponent(hospitalId)}`);
-          return;
-        }
-      }
-
       const nextHospital: HospitalInfo = {
         id: hospitalId,
         nodeCode: nodeCodeFor(hospitalId),
