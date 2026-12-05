@@ -31,15 +31,11 @@ import {
   resetSuperAdminPasscode,
   restoreDefaultSuperAdminPasscode,
   SUPER_ADMIN_DEFAULT_PORTAL,
-  SUPER_ADMIN_ROOT_EMAIL,
-  SUPER_ADMIN_ROOT_EMAIL_ALT,
-  SUPER_ADMIN_ROOT_PASSCODE,
-  SUPER_ADMIN_ROOT_PASSCODE_ALT,
 } from '@/lib/auth/superAdminAuth';
 
 function SuperAdminLoginContent() {
-  const [email, setEmail] = useState(SUPER_ADMIN_ROOT_EMAIL);
-  const [passcode, setPasscode] = useState(SUPER_ADMIN_ROOT_PASSCODE);
+  const [email, setEmail] = useState('');
+  const [passcode, setPasscode] = useState('');
   const [showPasscode, setShowPasscode] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -60,9 +56,7 @@ function SuperAdminLoginContent() {
     const cleanPasscode = passcode.trim();
 
     if (!isRootMasterCredentials(cleanEmail, cleanPasscode)) {
-      setError(
-        'Access Denied: Invalid Master Identifier or Passkey. You can use admin@regalhealth.io / Admin@2026 or use Reset Passkey below.',
-      );
+      setError('Access Denied: Invalid Master Identifier or Passkey.');
       setLoading(false);
       return;
     }
@@ -115,7 +109,7 @@ function SuperAdminLoginContent() {
   const handleRestoreDefaults = () => {
     restoreDefaultSuperAdminPasscode();
     setNoPasswordActive(false);
-    setPasscode(SUPER_ADMIN_ROOT_PASSCODE_ALT);
+    setPasscode('');
     setShowResetModal(false);
     setError(null);
     toast.success('Restored default factory passcodes.');
@@ -179,65 +173,25 @@ function SuperAdminLoginContent() {
 
             <form onSubmit={handleRootLogin} autoComplete={LOGIN_FORM_AUTOCOMPLETE} className="space-y-4">
               <div>
-                <div className="mb-1.5 flex items-center justify-between">
-                  <label className="block text-[11px] font-bold tracking-wider text-slate-300 uppercase">
-                    Platform Master Identifier
-                  </label>
-                  <div className="flex gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => setEmail(SUPER_ADMIN_ROOT_EMAIL)}
-                      className="rounded bg-violet-500/10 px-1.5 py-0.5 font-mono text-[10px] text-violet-300 transition hover:bg-violet-500/25"
-                      title="Use admin@regalhealth.io"
-                    >
-                      admin@regalhealth.io
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setEmail(SUPER_ADMIN_ROOT_EMAIL_ALT)}
-                      className="rounded bg-violet-500/10 px-1.5 py-0.5 font-mono text-[10px] text-violet-300 transition hover:bg-violet-500/25"
-                      title="Use superadmin@regalhms.com"
-                    >
-                      regalhms.com
-                    </button>
-                  </div>
-                </div>
+                <label className="mb-1.5 block text-[11px] font-bold tracking-wider text-slate-300 uppercase">
+                  Platform Master Identifier
+                </label>
                 <input
                   type="email"
                   required
                   name="superadmin-identifier"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="admin@regalhealth.io"
+                  placeholder="name@email.com"
                   className="w-full rounded-xl border border-slate-700/80 bg-[#0c0e16] px-3.5 py-2.5 text-sm text-slate-100 outline-none transition placeholder:text-slate-500 focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20"
                   {...LOGIN_IDENTIFIER_INPUT_PROPS}
                 />
               </div>
 
               <div>
-                <div className="mb-1.5 flex items-center justify-between">
-                  <label className="block text-[11px] font-bold tracking-wider text-slate-300 uppercase">
-                    Root Security Passcode
-                  </label>
-                  <div className="flex gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => setPasscode(SUPER_ADMIN_ROOT_PASSCODE)}
-                      className="rounded bg-violet-500/10 px-1.5 py-0.5 font-mono text-[10px] text-violet-300 transition hover:bg-violet-500/25"
-                      title="Use Admin@2026"
-                    >
-                      Admin@2026
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPasscode(SUPER_ADMIN_ROOT_PASSCODE_ALT)}
-                      className="rounded bg-violet-500/10 px-1.5 py-0.5 font-mono text-[10px] text-violet-300 transition hover:bg-violet-500/25"
-                      title="Use RegalAdmin@2026"
-                    >
-                      RegalAdmin
-                    </button>
-                  </div>
-                </div>
+                <label className="mb-1.5 block text-[11px] font-bold tracking-wider text-slate-300 uppercase">
+                  Root Security Passcode
+                </label>
                 <div className="relative">
                   <input
                     type={showPasscode ? 'text' : 'password'}
@@ -342,7 +296,7 @@ function SuperAdminLoginContent() {
                   required
                   value={newPasscode}
                   onChange={(e) => setNewPasscode(e.target.value)}
-                  placeholder="e.g. REGAL#2026@SUPER_ROOT"
+                  placeholder="Enter new passcode"
                   className="w-full rounded-xl border border-slate-700 bg-[#0c0e16] px-3.5 py-2.5 font-mono text-sm text-white outline-none focus:border-violet-500"
                 />
               </div>
