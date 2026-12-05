@@ -30,7 +30,7 @@ import {
   resolveCredentialDashboardRoute,
 } from '@/lib/auth/hospitalAuth';
 import { isUuidValue } from '@/lib/utils/formatters';
-import { fetchSuperAdminStaffCredentials } from '@/lib/super-admin/staff-credentials-loader';
+import { fetchSuperAdminStaffCredentials, getCustomHospitalStaff } from '@/lib/super-admin/staff-credentials-loader';
 import { isBlockedSuperAdminTenantId } from '@/lib/super-admin/tenant-directory';
 import { REGAL_HOSPITAL_CODE } from '@/lib/regal/constants';
 import {
@@ -40,7 +40,9 @@ import {
 import {
   dedupeHospitalTenantsByCode,
   fetchSuperAdminHospitalTenantByIdentifier,
+  fetchSuperAdminHospitalTenants,
   formatHospitalTenantBadge,
+  getCustomHospitalTenants,
   matchHospitalTenantByIdentifier,
   normalizeHospitalTenantRow,
   type SuperAdminHospitalTenant,
@@ -252,19 +254,45 @@ export function SuperAdminHospitalBlocksDashboard({
 
   // Load all hospitals and credentials
   const loadPlatformData = useCallback(async () => {
-    setIsLoading(true);
+    const localTenants = dedupeHospitalTenantsByCode([
+      FALLBACK_HOSPITAL,
+      ...getCustomHospitalTenants(),
+    ]);
+    setHospitals((prev) => (prev.length > 0 ? prev : localTenants));
+
+    const localCreds = excludePlatformRootFromRoster(
+      enrichCredentialsWithHospitalNames(
+        getCustomHospitalStaff().map((row) => normalizeCredential(row)),
+        localTenants,
+      ),
+      excludeGlobalSuperAdminFromRoster,
+    );
+    if (localCreds.length > 0) {
+      setCredentials((prev) => (prev.length > 0 ? prev : localCreds));
+    }
+
     if (supabase) {
       try {
-        const [loadedTenants, staffResult] = await Promise.all([
-          fetchSuperAdminHospitalTenants(supabase),
-          fetchSuperAdminStaffCredentials(supabase),
+        const timeoutPromise = new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error('Supabase sync timeout')), 5000),
+        );
+
+        const [loadedTenants, staffResult] = await Promise.race([
+          Promise.all([
+            fetchSuperAdminHospitalTenants(supabase),
+            fetchSuperAdminStaffCredentials(supabase),
+          ]),
+          timeoutPromise,
         ]);
 
         if (staffResult.error) {
           console.warn('[super-admin] hospital_staff load error:', staffResult.error);
         }
 
-        let tenantRows = loadedTenants;
+        let tenantRows = dedupeHospitalTenantsByCode([
+          ...loadedTenants,
+          ...getCustomHospitalTenants(),
+        ]);
 
         if (!tenantRows.some((tenant) => tenant.hospital_code === REGAL_HOSPITAL_CODE || tenant.id === REGAL_HOSPITAL_CODE)) {
           tenantRows = [FALLBACK_HOSPITAL, ...tenantRows];
@@ -303,9 +331,17 @@ export function SuperAdminHospitalBlocksDashboard({
           );
         });
 
+        const mergedStaffRows = [...staffResult.rows];
+        for (const localRow of getCustomHospitalStaff()) {
+          const localEmail = String(localRow.email ?? '').toLowerCase();
+          if (!mergedStaffRows.some((r) => String(r.email ?? '').toLowerCase() === localEmail)) {
+            mergedStaffRows.push(localRow);
+          }
+        }
+
         const creds = excludePlatformRootFromRoster(
           enrichCredentialsWithHospitalNames(
-            staffResult.rows
+            mergedStaffRows
               .filter(
                 (row) =>
                   !excludeGlobalSuperAdminFromRoster ||
@@ -320,7 +356,7 @@ export function SuperAdminHospitalBlocksDashboard({
         setCredentials(creds);
         setHospitals(tenantRows);
       } catch (err) {
-        console.error('Error fetching data from Supabase:', err);
+        console.warn('Using local fallback for super-admin directory:', err);
         const fallbackTenants = await fetchSuperAdminHospitalTenants(null);
         setHospitals(fallbackTenants.length > 0 ? fallbackTenants : [FALLBACK_HOSPITAL]);
       }
@@ -329,7 +365,7 @@ export function SuperAdminHospitalBlocksDashboard({
       setHospitals(fallbackTenants.length > 0 ? fallbackTenants : [FALLBACK_HOSPITAL]);
     }
     setIsLoading(false);
-  }, [requestedTenantIdentifier, excludeGlobalSuperAdminFromRoster]);
+  }, [requestedTenantIdentifier, excludeGlobalSuperAdminFromRoster, excludePlatformRootFromRoster]);
 
   useEffect(() => {
     loadPlatformData();
@@ -371,23 +407,32 @@ export function SuperAdminHospitalBlocksDashboard({
 
   const handleOnboardSuccess = (result: OnboardHospitalResult) => {
     setSelectedHospital(null);
-    setCreatedPacket(
-      normalizeCredential({
-        id: result.staffRecordId,
-        hospital_id: result.hospitalId,
-        hospital_name: result.hospitalName,
-        full_name: result.adminName,
-        staff_type: 'Admin',
-        role: 'Admin',
-        department: 'HOSPITAL ADMINISTRATION',
-        email: result.adminEmail,
-        passcode_key: result.passcode,
-        staff_id_code: `${result.hospitalCode}-ADM01`,
-        portal_access: resolveCredentialDashboardRoute('admin'),
-        is_active: true,
-        created_at: new Date().toISOString(),
-      }),
-    );
+    const newTenant: SuperAdminHospitalTenant = {
+      id: result.hospitalId,
+      hospital_code: result.hospitalCode,
+      name: result.hospitalName,
+      city: 'India',
+      status: 'Active',
+    };
+    setHospitals((prev) => dedupeHospitalTenantsByCode([...prev, newTenant]));
+
+    const newCred = normalizeCredential({
+      id: result.staffRecordId,
+      hospital_id: result.hospitalId,
+      hospital_name: result.hospitalName,
+      full_name: result.adminName,
+      staff_type: 'Admin',
+      role: 'Admin',
+      department: 'HOSPITAL ADMINISTRATION',
+      email: result.adminEmail,
+      passcode_key: result.passcode,
+      staff_id_code: `${result.hospitalCode}-ADM01`,
+      portal_access: resolveCredentialDashboardRoute('admin'),
+      is_active: true,
+      created_at: new Date().toISOString(),
+    });
+    setCredentials((prev) => [newCred, ...prev]);
+    setCreatedPacket(newCred);
     void loadPlatformData();
   };
 
