@@ -39,11 +39,15 @@ export function VendorShell({ children }: VendorShellProps) {
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/10 px-3 pb-3 pt-6">
           {!collapsed ? (
             <div className="min-w-0 flex-1 space-y-1.5">
-              <HospitalLogo className="h-8 w-auto max-w-full" />
-              <p className="truncate text-[10px] font-medium text-white/70">{companyName}</p>
+              <div className="inline-flex rounded-xl bg-white px-2.5 py-1.5 shadow-sm">
+                <HospitalLogo className="h-7 w-auto max-w-full" />
+              </div>
+              <p className="truncate text-[11px] font-semibold text-white/85">{companyName}</p>
             </div>
           ) : (
-            <HospitalLogo className="mx-auto h-7 w-auto" />
+            <div className="mx-auto inline-flex rounded-lg bg-white p-1 shadow-sm">
+              <HospitalLogo className="h-6 w-auto" />
+            </div>
           )}
           <button
             type="button"
