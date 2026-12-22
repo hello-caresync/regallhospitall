@@ -33,7 +33,7 @@ export function VendorShell({ children }: VendorShellProps) {
   return (
     <div className={`min-h-screen text-base ${vendorClasses.canvas}`}>
       <aside
-        className={`fixed top-0 left-0 z-50 flex h-screen flex-col overflow-hidden shadow-xl transition-[width] duration-200 ${sidebarWidth} ${vendorClasses.navShell}`}
+        className={`fixed top-0 left-0 z-50 flex h-screen flex-col overflow-hidden bg-gradient-to-b from-[#2e1053] via-[#3b1569] to-[#240b42] text-white shadow-xl transition-[width] duration-200 ${sidebarWidth}`}
         aria-label="Vendor navigation"
       >
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/10 px-3 pb-3 pt-6">
@@ -66,7 +66,9 @@ export function VendorShell({ children }: VendorShellProps) {
                     href={href}
                     title={collapsed ? label : undefined}
                     className={`group flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-sm font-medium transition-all ${
-                      active ? vendorClasses.navActive : vendorClasses.navIdle
+                      active
+                        ? 'bg-white text-[#2e1053] shadow-sm font-semibold'
+                        : 'text-white/85 hover:bg-white/10 hover:text-white'
                     }`}
                     aria-current={active ? 'page' : undefined}
                   >

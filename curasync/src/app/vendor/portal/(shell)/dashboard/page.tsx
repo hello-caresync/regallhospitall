@@ -10,6 +10,7 @@ import { isUuidValue } from '@/lib/hospital/hospital-node';
 import {
   applyVendorPurchaseOrderAction,
   extractSupabaseErrorMessage,
+  getCustomPurchaseOrders,
   getPurchaseOrderStatusBadgeClass,
   isVendorActionablePurchaseOrder,
   logSupabaseQueryError,
@@ -172,25 +173,40 @@ export default function VendorPortalDashboard() {
       setLoading(true);
 
       try {
-        const { rows, error } = await queryFlatPurchaseOrders(vendorId);
+        const localRows = getCustomPurchaseOrders();
+        let remoteRows: Record<string, unknown>[] = [];
 
-        if (error) {
-          logSupabaseQueryError('fetchVendorOrders', error);
-          if (!options?.silent) {
-            toast.error(extractSupabaseErrorMessage(error, 'Could not refresh purchase orders'));
+        if (supabase) {
+          const { rows, error } = await Promise.race([
+            queryFlatPurchaseOrders(vendorId),
+            new Promise<{ rows: Record<string, unknown>[]; error: unknown }>((resolve) =>
+              setTimeout(() => resolve({ rows: [], error: null }), 4000),
+            ),
+          ]);
+          if (error) {
+            logSupabaseQueryError('fetchVendorOrders', error);
+          } else {
+            remoteRows = rows;
           }
-          setOrders([]);
-          return;
         }
 
-        const matched = rows.filter((row) => rowMatchesVendor(row, vendorId, vendorEmail, vendorName));
+        const combined = [...localRows, ...remoteRows];
+        const seen = new Set<string>();
+        const deduped = combined.filter((row) => {
+          const key = String(row.po_number || row.id || '').trim();
+          if (!key || seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
+
+        const matched = deduped.filter((row) => rowMatchesVendor(row, vendorId, vendorEmail, vendorName));
         setOrders(matched.map((row) => mapPurchaseOrderRow(row)));
       } catch (err: unknown) {
         logSupabaseQueryError('fetchVendorOrders', err);
-        if (!options?.silent) {
-          toast.error(extractSupabaseErrorMessage(err, 'Could not refresh purchase orders'));
-        }
-        setOrders([]);
+        const fallbackLocal = getCustomPurchaseOrders().filter((row) =>
+          rowMatchesVendor(row, vendorId, vendorEmail, vendorName),
+        );
+        setOrders(fallbackLocal.map((row) => mapPurchaseOrderRow(row)));
       } finally {
         setLoading(false);
         fetchInFlightRef.current = false;
@@ -325,14 +341,14 @@ export default function VendorPortalDashboard() {
           </span>
         </div>
 
-        <div className="rounded-3xl border border-emerald-200/60 bg-emerald-50/60 p-5 dark:border-emerald-900/40 dark:bg-emerald-950/20">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-400">
+        <div className="rounded-3xl border border-emerald-200 bg-emerald-50 p-5 shadow-sm">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-800">
             Total Invoiced
           </span>
-          <div className="mt-2 font-mono text-3xl font-black text-emerald-950 dark:text-emerald-200">
+          <div className="mt-2 font-mono text-3xl font-black text-emerald-950">
             {formatInr(totalInvoicedAmount)}
           </div>
-          <span className="mt-1 block font-mono text-[11px] text-emerald-700/80 dark:text-emerald-400/80">
+          <span className="mt-1 block font-mono text-[11px] text-emerald-700">
             sum of accepted PO totals
           </span>
         </div>
