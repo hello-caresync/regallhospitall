@@ -19,6 +19,7 @@ import {
   type StaffRole,
 } from '@/lib/hospital/staff-directory';
 import { getCustomHospitalStaff } from '@/lib/super-admin/staff-credentials-loader';
+import { saveHospitalVendorRecord } from '@/lib/hospital/procurement';
 import { HOSPITAL_TENANT_ID } from '@/lib/regal/constants';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
@@ -276,6 +277,24 @@ export function DoctorsStaffCommandCenter({
     if (isSaving) return;
     setIsSaving(true);
     try {
+      if ((draft.role as string) === 'vendor') {
+        const vendorResult = await saveHospitalVendorRecord(supabase, nodeId, {
+          company_name: draft.full_name.trim(),
+          email: draft.email.trim().toLowerCase(),
+          contact_person: draft.full_name.trim(),
+          passcode: draft.passcode_key.trim(),
+          portal_pin: draft.passcode_key.trim(),
+        });
+        if (!vendorResult.ok) {
+          toast.error(vendorResult.error || 'Could not create vendor credentials');
+          return;
+        }
+        toast.success(`Vendor ${draft.full_name.trim()} created — can now log in at /vendor/login/`);
+        setEditor(null);
+        await fetchHospitalStaffDirectory(true);
+        return;
+      }
+
       const result =
         editor && editor !== 'create' && supabase
           ? await saveDirectoryProfile(supabase, nodeId, editor, draft)
@@ -464,6 +483,7 @@ export function DoctorsStaffCommandCenter({
                 <option value="doctor">Doctor</option>
                 <option value="staff">Staff</option>
                 <option value="admin">Admin</option>
+                <option value="vendor">Vendor / Supplier</option>
               </select>
               <input
                 type="email"
