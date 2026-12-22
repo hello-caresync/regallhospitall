@@ -1236,6 +1236,14 @@ export async function fetchPurchaseOrders(
     }
   }
 
+  const localOrders = getCustomPurchaseOrders();
+  for (const lo of localOrders) {
+    const loPo = String(lo.po_number ?? '').trim();
+    if (loPo && !rows.some((r) => String(r.po_number ?? '').trim() === loPo)) {
+      rows.push(lo);
+    }
+  }
+
   const vendorUuid = resolvePoVendorId(options?.vendorId);
   const vendorIdRaw = String(options?.vendorId ?? '').trim();
 
