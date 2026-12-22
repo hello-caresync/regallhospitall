@@ -69,7 +69,18 @@ export default function PatientProfilePage() {
     try {
       const result = await loadPatientProfilePageState(supabase);
       if (!result) {
-        router.replace('/patient/login');
+        const emptyProfile = createEmptyPatientProfile(identity);
+        const localCache = loadLocalPatientProfile(identity.patient_id);
+        const hydratedProfile = localCache
+          ? profileDataToClinicalRecord(localCache, emptyProfile)
+          : emptyProfile;
+        const cachedFamily = localCache ? profileDataFamilyMembers(localCache) : [];
+        setProfile(applySessionRegistrationLock(hydratedProfile, identity));
+        setFamilyMembers(
+          cachedFamily.length > 0 ? cachedFamily : loadSavedFamilyMembers(identity.patient_id),
+        );
+        setIsNewUser(!localCache);
+        setIsEditing(true);
         return;
       }
       setProfile(applySessionRegistrationLock(result.profile, identity));

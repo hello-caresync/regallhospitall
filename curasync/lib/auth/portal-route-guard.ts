@@ -148,6 +148,8 @@ export function hasDoctorPortalSession(request: NextRequest): boolean {
 
 export function hasPatientPortalSession(request: NextRequest, supabaseUserId: string | null): boolean {
   if (supabaseUserId) return true;
+  if (Boolean(request.cookies.get('curasync_patient_session')?.value)) return true;
+  if (Boolean(request.cookies.get('patient_session')?.value)) return true;
   const role = readRoleCookie(request);
-  return role === 'patient' && Boolean(request.cookies.get('curasync_patient_session')?.value);
+  return role === 'patient';
 }
