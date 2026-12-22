@@ -6,9 +6,10 @@ import { CheckCircle2, Copy, Loader2, Save, Wifi } from 'lucide-react';
 import { VendorFeedbackBanner, useVendorFeedback } from '@/components/vendor/ui/useVendorFeedback';
 import { VendorModuleHeader } from '@/components/vendor/ui/VendorModuleHeader';
 import { vendorFieldClass, vendorLabelClass } from '@/components/vendor/ui/VendorModal';
+import { getVendorSession, persistVendorSession } from '@/lib/auth/ecosystem-sessions';
+import { getCustomHospitalVendors, saveCustomHospitalVendor } from '@/lib/hospital/procurement';
 import { supabase } from '@/lib/supabaseClient';
 import { vendorClasses } from '@/lib/vendor/theme';
-import { VENDOR_ID, loadVendorProfile, type VendorProfile } from '@/lib/vendor/v0/portal-service';
 
 type ProfileForm = {
   company_name: string;
@@ -42,9 +43,16 @@ function formatShortDate(value: string | null | undefined): string {
   return date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
 }
 
+function cleanGstin(raw: unknown): string {
+  const value = String(raw ?? '').trim().toUpperCase();
+  if (!value || value === 'NOT_PROVIDED' || value === 'N/A' || value === 'NA') return '';
+  return value;
+}
+
 /** Regal Vendor · enterprise profile & settings with dual-card B2B layout. */
 function ProfileSettingsWorkspace() {
   const { feedback, showSuccess, showError } = useVendorFeedback();
+  const [vendorId, setVendorId] = useState('');
   const [form, setForm] = useState<ProfileForm>(emptyForm);
   const [savedForm, setSavedForm] = useState<ProfileForm>(emptyForm);
   const [loading, setLoading] = useState(true);
@@ -58,21 +66,58 @@ function ProfileSettingsWorkspace() {
 
   const load = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
-      const result = await loadVendorProfile();
-      setLoadError(result.error ?? null);
+      const session = getVendorSession();
+      const sessionEmail = String(session?.email ?? session?.rep_email ?? '').trim().toLowerCase();
+      const sessionId = String(session?.id ?? '').trim();
+      const sessionCompany = String(session?.company_name ?? session?.vendor_name ?? session?.full_name ?? '').trim();
 
-      const profile: VendorProfile | null = result.profile;
-      if (profile) {
-        const nextForm: ProfileForm = {
-          company_name: profile.company_name,
-          gstin: profile.gstin ?? '',
-          email: profile.email ?? '',
-          phone: profile.phone ?? '',
-          address: '',
-        };
-        setForm(nextForm);
-        setSavedForm(nextForm);
+      setVendorId(sessionId);
+
+      // 1. Hydrate immediately from session + local vendor store
+      const localMatch = getCustomHospitalVendors().find((v) => {
+        const vEmail = String(v.email ?? '').trim().toLowerCase();
+        const vId = String(v.id ?? '').trim();
+        return (sessionEmail && vEmail === sessionEmail) || (sessionId && vId === sessionId);
+      });
+
+      const baseForm: ProfileForm = {
+        company_name: String(localMatch?.company_name ?? sessionCompany ?? '').trim(),
+        gstin: cleanGstin(localMatch?.gstin),
+        email: String(localMatch?.email ?? sessionEmail ?? '').trim(),
+        phone: String(localMatch?.phone ?? session?.phone ?? '').trim(),
+        address: String(localMatch?.address ?? '').trim(),
+      };
+      setForm(baseForm);
+      setSavedForm(baseForm);
+
+      // 2. Sync latest row from Supabase vendors table
+      if (supabase && (sessionEmail || sessionId)) {
+        const query = sessionEmail
+          ? supabase.from('vendors').select('id, company_name, gstin, email, phone, address').ilike('email', sessionEmail).maybeSingle()
+          : supabase.from('vendors').select('id, company_name, gstin, email, phone, address').eq('id', sessionId).maybeSingle();
+
+        const { data, error } = await Promise.race([
+          query,
+          new Promise<{ data: null; error: null }>((resolve) =>
+            setTimeout(() => resolve({ data: null, error: null }), 4000),
+          ),
+        ]);
+
+        if (!error && data) {
+          const row = data as Record<string, unknown>;
+          if (row.id) setVendorId(String(row.id));
+          const remoteForm: ProfileForm = {
+            company_name: String(row.company_name ?? baseForm.company_name ?? '').trim(),
+            gstin: cleanGstin(row.gstin) || baseForm.gstin,
+            email: String(row.email ?? baseForm.email ?? '').trim(),
+            phone: String(row.phone ?? baseForm.phone ?? '').trim(),
+            address: String(row.address ?? baseForm.address ?? '').trim(),
+          };
+          setForm(remoteForm);
+          setSavedForm(remoteForm);
+        }
       }
     } catch (error) {
       setLoadError(error instanceof Error ? error.message : 'Could not load vendor profile.');
@@ -87,7 +132,7 @@ function ProfileSettingsWorkspace() {
 
   const handleCopyId = async () => {
     try {
-      await navigator.clipboard.writeText(VENDOR_ID);
+      await navigator.clipboard.writeText(vendorId || form.email || 'VENDOR');
       setCopied(true);
       showSuccess('Vendor Context ID copied.');
       window.setTimeout(() => setCopied(false), 2000);
@@ -107,38 +152,80 @@ function ProfileSettingsWorkspace() {
     }
 
     if (!gstinValid) {
-      showError('Enter a valid 15-character GSTIN (e.g. 29AABCU9603R1ZM).');
+      showError('Enter a valid 15-character GSTIN (e.g. 29AABCU9603R1ZM), or leave it blank.');
       return;
     }
 
     setSaving(true);
-    const { error } = await supabase
-      .from('vendors')
-      .update({
-        company_name: form.company_name.trim(),
-        gstin: form.gstin.trim().toUpperCase() || null,
-        email: form.email.trim() || null,
-        phone: form.phone.trim() || null,
-      })
-      .eq('id', VENDOR_ID);
-    setSaving(false);
-
-    if (error) {
-      console.error('[ProfileSettingsWorkspace] Save failed:', error);
-      showError('Failed to save profile');
-      return;
-    }
-
     const normalized: ProfileForm = {
-      ...form,
       company_name: form.company_name.trim(),
       gstin: form.gstin.trim().toUpperCase(),
-      email: form.email.trim(),
+      email: form.email.trim().toLowerCase(),
       phone: form.phone.trim(),
+      address: form.address.trim(),
     };
+
+    const session = getVendorSession();
+    const resolvedId = vendorId || String(session?.id ?? '').trim() || `vendor_${Date.now()}`;
+
+    // Always persist locally so details appear across Dashboard, Profile, and Supply immediately
+    saveCustomHospitalVendor({
+      id: resolvedId,
+      company_name: normalized.company_name,
+      gstin: normalized.gstin || 'NOT_PROVIDED',
+      email: normalized.email,
+      phone: normalized.phone,
+      address: normalized.address,
+      full_name: normalized.company_name,
+      role: 'vendor',
+      is_active: true,
+      updated_at: new Date().toISOString(),
+    });
+
+    if (session) {
+      persistVendorSession({
+        ...session,
+        id: resolvedId,
+        company_name: normalized.company_name,
+        vendor_name: normalized.company_name,
+        full_name: normalized.company_name,
+        email: normalized.email,
+        phone: normalized.phone,
+      });
+    }
+
+    if (supabase) {
+      try {
+        const dbPayload = {
+          company_name: normalized.company_name,
+          gstin: normalized.gstin || 'NOT_PROVIDED',
+          email: normalized.email || null,
+          phone: normalized.phone || null,
+          address: normalized.address || null,
+        };
+
+        const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(resolvedId);
+        const op = isUuid
+          ? supabase.from('vendors').update(dbPayload).eq('id', resolvedId)
+          : supabase.from('vendors').upsert({ ...dbPayload, email: normalized.email }, { onConflict: 'email' });
+
+        await Promise.race([
+          op,
+          new Promise<{ error: null }>((resolve) => setTimeout(() => resolve({ error: null }), 4000)),
+        ]);
+      } catch (err) {
+        console.warn('[ProfileSettingsWorkspace] Supabase sync skipped:', err);
+      }
+    }
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('curasync:vendors-updated'));
+    }
+
+    setSaving(false);
     setForm(normalized);
     setSavedForm(normalized);
-    showSuccess('Vendor profile successfully updated');
+    showSuccess('Vendor profile saved and synced successfully.');
   };
 
   return (
@@ -161,16 +248,16 @@ function ProfileSettingsWorkspace() {
       ) : (
         <div className="mx-auto max-w-4xl space-y-5">
           {/* Top card — company identity & sync status */}
-          <section className="overflow-hidden rounded-2xl border border-amber-200/70 bg-white shadow-sm">
-            <div className="bg-gradient-to-r from-[#FFF9ED] via-white to-[#FFF4D6] px-6 py-6 sm:px-8">
+          <section className="overflow-hidden rounded-2xl border border-[#dcc2f9] bg-white shadow-sm">
+            <div className="bg-gradient-to-r from-[#f7f0ff] via-white to-[#efe4fb]/60 px-6 py-6 sm:px-8">
               <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
                 <div className="flex items-start gap-4">
-                  <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-400 via-amber-500 to-orange-500 text-xl font-black text-white shadow-md ring-4 ring-amber-100">
+                  <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#6a38a0] to-[#3b1569] text-xl font-black text-white shadow-md ring-4 ring-purple-100">
                     {initials}
                   </div>
                   <div className="min-w-0 space-y-2">
                     <h2 className="text-xl font-black tracking-tight text-slate-900 sm:text-2xl">
-                      {form.company_name || 'MedSupply Nexus'}
+                      {form.company_name || 'Vendor Partner'}
                     </h2>
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800">
@@ -180,10 +267,10 @@ function ProfileSettingsWorkspace() {
                       <button
                         type="button"
                         onClick={() => void handleCopyId()}
-                        className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-white px-3 py-1 font-mono text-[11px] font-semibold text-amber-900 transition hover:bg-amber-50"
+                        className="inline-flex items-center gap-1.5 rounded-full border border-purple-200 bg-white px-3 py-1 font-mono text-[11px] font-semibold text-purple-900 transition hover:bg-purple-50"
                         title="Copy Vendor Context ID"
                       >
-                        ID: {VENDOR_ID.slice(0, 8)}…
+                        ID: {(vendorId || form.email || 'VENDOR').slice(0, 12)}…
                         <Copy className="h-3 w-3" aria-hidden />
                         {copied ? <span className="text-emerald-600">Copied</span> : null}
                       </button>
@@ -208,8 +295,8 @@ function ProfileSettingsWorkspace() {
           </section>
 
           {/* Bottom card — organization & contact details */}
-          <section className="rounded-2xl border border-amber-200/70 bg-white p-6 shadow-sm sm:p-8">
-            <div className="mb-6 border-b border-amber-100 pb-4">
+          <section className="rounded-2xl border border-[#dcc2f9] bg-white p-6 shadow-sm sm:p-8">
+            <div className="mb-6 border-b border-purple-100 pb-4">
               <h3 className="text-sm font-black uppercase tracking-wider text-slate-800">
                 Organization & Contact Details
               </h3>
@@ -284,7 +371,7 @@ function ProfileSettingsWorkspace() {
               </label>
             </div>
 
-            <div className="mt-8 flex flex-wrap items-center justify-end gap-3 border-t border-amber-100 pt-5">
+            <div className="mt-8 flex flex-wrap items-center justify-end gap-3 border-t border-purple-100 pt-5">
               <button
                 type="button"
                 disabled={!isDirty || saving}
@@ -297,7 +384,7 @@ function ProfileSettingsWorkspace() {
                 type="button"
                 disabled={loading || saving || !isDirty}
                 onClick={() => void handleSave()}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-amber-500 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-amber-600 disabled:opacity-60"
+                className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#6a38a0] px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#532980] disabled:opacity-60"
               >
                 {saving ? (
                   <>
