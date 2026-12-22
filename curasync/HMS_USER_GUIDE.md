@@ -1,170 +1,225 @@
-# CareSync / Regal HMS — First-Time User & Testing Guide
+# CareSync / Regal Hospital HMS — Complete Tester & User Guide
 
 > **Live Web App:** `https://regallhospitall.pages.dev/`  
 > **Repository:** `https://github.com/hello-caresync/regallhospitall.git`  
-> **Default Facility Node:** `HOSP-01` (Regal Multispeciality Hospital)
+> **Version:** December 2026 Release  
+> **Audience:** QA Testers, Hospital Admins, Doctors, Staff, Vendors, and Patients
 
 ---
 
-## Quick Start for First-Time Users (Recommended Testing Order)
+## 1. Welcome — What Is This Web App?
 
-Follow these steps in order to test the entire Hospital Management System end-to-end as a first-time user:
+**CareSync (Regal Hospital Management System / HMIS)** is an all-in-one cloud hospital platform that connects **5 separate portals** into one workflow:
 
-1. **Log in as Super Admin** (`/superadmin/login/`) → opens the **Super Admin Vault** (`/super-vault-access/`).
-2. **Onboard a New Hospital & Hospital Admin** inside the Super Admin Vault.
-3. **Log in as the Hospital Admin** (`/hospital/login/`) → opens the **Hospital Command Center** (`/dashboard/`).
-4. **Create Doctors & Operational Staff** inside `/dashboard/?tab=staff` (**Doctors & Staff**).
-5. **Log in as a Doctor** (`/doctor/login/`) → opens the **Doctor Clinical Terminal** (`/doctor/dashboard/`).
-6. **Log in as Staff (Nurse / Receptionist / Pharmacist)** (`/hospital/login/`) → opens `/dashboard/`.
-7. **Register & Log in as a Patient** (`/patient/login/`) → opens the **Patient Care Desk** (`/patient/`).
-8. **Log in as a Vendor** (`/vendor/login/`) → opens the **Vendor & Supply Hub** (`/vendor-hub/`).
+| # | Portal | Who Uses It | Login URL | Main Workspace |
+| :-: | :--- | :--- | :--- | :--- |
+| 1 | **Super Admin Vault** | Platform Owner | `/superadmin/login/` | `/super-vault-access/` |
+| 2 | **Hospital Admin & Staff Portal** | Hospital Admin, Nurse, Receptionist, Pharmacist | `/hospital/login/` | `/dashboard/` |
+| 3 | **Doctor Portal** | Doctors / Consultants | `/doctor/login/` | `/doctor/dashboard/` |
+| 4 | **Patient Portal** | Patients | `/patient/login/` | `/patient/` |
+| 5 | **Vendor & Supply Hub** | Medical / Pharmacy Suppliers | `/vendor/login/` | `/vendor/portal/dashboard/` |
+
+From the **Gateway Directory** (`/`), testers can open any of the 5 portals with one click.
 
 ---
 
-## 1. Portal Directory & Default Credentials
+## 2. Recommended Testing Order (Start Here)
 
-### 1.1. Super Admin Vault (`/superadmin/login/` → `/super-vault-access/`)
-The Super Admin owns the entire multi-tenant platform, creates hospitals, and manages global access.
+To test the entire hospital workflow from scratch, follow these **8 steps in order**:
 
-> **Note:** The login form starts blank and no hardware token is required.
+1. **Super Admin Login** (`/superadmin/login/`) → Open **Hospital Tenant Directory**.
+2. **Onboard a New Hospital & Hospital Admin** (e.g., `ABC Hospital`, code `HOSP-001`).
+3. **Hospital Admin Login** (`/hospital/login/`) → Lands directly on **`/dashboard/`**.
+4. **Add Doctors, Staff & Vendors** inside **Doctors & Staff** (`/dashboard/?tab=staff`).
+5. **Doctor Login** (`/doctor/login/`) → Select the hospital and open **`/doctor/dashboard/`**.
+6. **Staff Login** (`/hospital/login/`) → Open **`/dashboard/`** with operational access.
+7. **Patient Registration, Profile & Doctor Directory** (`/patient/login/` → `/patient/profile/` → `/patient/doctors/`).
+8. **Vendor Login, Purchase Orders & Profile** (`/dashboard/?tab=supply` → `/vendor/login/` → `/vendor/portal/profile/`).
 
-| Field | Primary Value | Alternative Accepted Values |
+---
+
+## 3. Detailed Step-by-Step Portal Guide
+
+### 3.1. Super Admin Vault (Platform Root)
+
+- **URL:** `/superadmin/login/` → redirects to `/super-vault-access/`
+- **Note:** The login form starts **blank** (no pre-filled values, no hardware token required, no reset/remove password button).
+- **What to enter:**
+  - Use the assigned **Platform Master Identifier** and **Root Security Passcode** provided separately by your project owner.
+
+**What to Test Inside `/super-vault-access/`:**
+1. **View Hospital Blocks:** Confirm the page loads immediately (does not get stuck on *"Syncing platform tenant directory..."*).
+2. **Onboard New Hospital:** Click **+ Onboard New Hospital** and fill in:
+   - **Hospital Name:** e.g., `ABC Hospital` *(letters, numbers, spaces, max 80 chars)*
+   - **Hospital Code:** e.g., `HOSP-001` *(uppercase letters, numbers, `-`, max 20 chars)*
+   - **City / Location:** e.g., `Bengaluru` *(max 50 chars)*
+   - **Admin Full Name:** e.g., `ABC Admin` *(max 60 chars)*
+   - **Admin Email:** e.g., `abcadmin@gmail.com` *(max 100 chars)*
+   - **Security Passcode:** Click **Generate** or type a passcode
+3. Click **Create Hospital & Admin**.
+   - **Expected:** The new hospital block appears immediately in **Active Hospital Blocks**.
+4. **Inspect Hospital Credentials:** Click the hospital block to view its staff credentials, reveal/copy passcodes, and filter by role (`All | Admin | Doctor | Nurse | Receptionist | Pharmacist`).
+5. **Delete Credential:** Click the trash icon next to a non-root hospital credential, confirm the prompt.
+   - **Expected:** The credential is removed immediately and stays deleted after refresh.
+6. **Lock Terminal:** Click **Lock** to clear the Super Admin session and return to `/superadmin/login/`.
+
+---
+
+### 3.2. Hospital Admin & Staff Portal
+
+- **URL:** `/hospital/login/` → opens **`/dashboard/`** directly
+- **Header Check:** Confirm the top bar shows the **clean Hospital Name** + **short code badge** (e.g., `HOSP-001` or `HOSP-01`), **`● Operational`**, and the active section name — **no duplicate long UUIDs**.
+
+**Sidebar Navigation Inside `/dashboard/`:**
+
+| Menu Item | Purpose | What to Test |
 | :--- | :--- | :--- |
-| **Login URL** | `/superadmin/login/` | `/super-vault-access/` |
-| **Platform Master Identifier** | `admin@regalhealth.io` | `superadmin@regalhms.com`, `platform.root@regalhealth.io` |
-| **Root Security Passcode** | `Admin@2026` | `RegalAdmin@2026`, `CURA#2026@ROOT_VAULT` |
+| **Dashboard** | KPIs & live hospital overview | Check OPD queue, staff counts, bed occupancy, and collections cards |
+| **SmartQ OPD** | Outpatient queue & tokens | Click **+ Issue OPD Token**, pick a doctor, verify token generation |
+| **Patients** | Master patient directory | Search patients, register walk-in patient, verify UHID |
+| **IPD & Bed Census** | Wards & inpatient beds | View occupied/available beds, admit/discharge flow |
+| **Emergency Desk** | Trauma & urgent intake | Click **Emergency Intake**, verify Red/Yellow/Green triage priority |
+| **Billing & Checkout** | Invoices & receipts | Review charges and record payment |
+| **Supply & Orders** | Vendors, stock & POs | Register Supplier, create Purchase Order, verify PO appears immediately and survives refresh |
+| **Doctors & Staff** | Create & manage accounts | Add Doctor, Staff, Admin, or Vendor/Supplier; filter tabs; edit/delete |
+
+**How to Add a Doctor, Staff Member, Admin, or Vendor:**
+1. Click **Doctors & Staff** (`/dashboard/?tab=staff`).
+2. Click **+ Add Staff / Doctor**.
+3. Fill in Name, optional Staff ID, **Role** (`Doctor | Staff | Admin | Vendor / Supplier`), Email, Department, and Passcode (or click **Generate**).
+4. Click Save.
+   - **Expected:** The new account appears immediately in the directory table (use the **`ALL | DOCTOR | STAFF | ADMIN | VENDOR`** filter tabs to view, reveal, or copy credentials).
+   - **Note:** Only doctors added for that hospital will appear in the Patient Portal's Doctor Directory for that hospital.
 
 ---
 
-### 1.2. Hospital Admin & Staff Portal (`/hospital/login/` → `/dashboard/`)
-Single unified login for **Hospital Admins**, **Nurses**, **Receptionists**, and **Pharmacists** across **all** onboarded hospitals (including `HOSP-01` and any newly created hospital).
+### 3.3. Doctor Portal
 
-| Role | Identifier / Email | Passcode | Destination |
-| :--- | :--- | :--- | :--- |
-| **Default Hospital Admin (`HOSP-01`)** | `admin@regalhealth.io` | `RegalAdmin@2026!#Key` *(or `RegalAdmin@2026`)* | `/dashboard/` |
-| **Default Nurse (`HOSP-01`)** | `priya.nurse@regalhealth.io` *(or `RH-NUR01`)* | `staff123` | `/dashboard/` |
-| **Newly Onboarded Hospital Admin** | Email created in Super Admin Vault | Passcode created in Super Admin Vault | `/dashboard/` |
-| **Staff Created by Hospital Admin** | Staff Email or Employee ID | Passcode set in Doctors & Staff tab | `/dashboard/` |
+- **URL:** `/doctor/login/` → opens **`/doctor/dashboard/`**
+- *(Doctors can also sign in at `/hospital/login/` and are automatically routed to `/doctor/dashboard/`.)*
 
----
-
-### 1.3. Doctor Portal (`/doctor/login/` → `/doctor/dashboard/`)
-Dedicated clinical workspace for physicians.
-
-- **How to log in:**
-  1. Select your **Hospital** from the dropdown (includes `Regal Hospital` and any newly onboarded hospital).
-  2. Enter the **Doctor Email or Staff ID** and **Security Passcode** created by the Hospital Admin.
-  3. *(Note: Doctors can also sign in via `/hospital/login/`, which automatically routes them to `/doctor/dashboard/`).*
+**What to Test:**
+1. Verify the **Hospital dropdown** loads quickly (does not hang on *"Loading registered hospitals..."*).
+2. Select the hospital where the doctor was created.
+3. Enter the doctor's **Email / Staff ID** and **Security Passcode**.
+4. **Expected:** Opens `/doctor/dashboard/` with the clinician workspace (OPD queue, patient details, consultation notes, prescriptions).
 
 ---
 
-### 1.4. Patient Portal (`/patient/login/` → `/patient/`)
-Self-service portal for patients.
+### 3.4. Patient Portal
 
-- **First-time Patient Testing:**
-  1. Open `/patient/login/`.
-  2. Switch to **Register New**, select the **Hospital**, enter your name, email, 10-digit mobile number, and password.
-  3. After registration, you receive a **UHID** (e.g., `NX-PAT-xxxx`) and can book appointments, check live OPD queue tokens, and view lab/prescription records.
+- **URL:** `/patient/login/` → opens **`/patient/`**
+
+**What to Test:**
+1. **Register New Patient:**
+   - Switch to **Register New**.
+   - Select the **Hospital** from the dropdown (e.g., `Regal Hospital` or `ABC Hospital`).
+   - Enter Full Name, 10-digit Mobile Number, Email Address, Password, and Confirm Password.
+   - Click **Create Patient Account**.
+   - **Expected:** No `useCallback` crash, no RLS blocking error, redirects straight to **`/patient/`**.
+2. **Complete Profile:**
+   - Click **Complete Profile** (or **Profile** in the left sidebar).
+   - **Expected:** Opens **`/patient/profile/`** (does **not** bounce back to `/patient/login/`).
+   - Fill in Gender, Date of Birth / Age, Address, and Emergency Contact, then save.
+3. **Clinician & Doctor Directory (`/patient/doctors/`):**
+   - **Expected:** Shows **only** doctors actually saved for the selected hospital.
+   - If the hospital has **no** doctors added yet, it displays: *"No doctors currently provisioned for this facility."*
+   - Once the Hospital Admin adds a doctor, click **Refresh Directory** and confirm that doctor appears with their department and consultation fee.
+4. **Appointments & Prescriptions:**
+   - Check `/patient/appointments/` and `/patient/prescriptions/` navigation and empty/populated states.
+5. **Sign Out & Sign In Again:**
+   - Sign out, return to `/patient/login/`, sign in with the same hospital, mobile number, email, and password.
 
 ---
 
-### 1.5. Vendor & Supply Hub (`/vendor/login/` → `/vendor-hub/`)
-Portal for pharmacy/medical suppliers.
+### 3.5. Vendor & Supply Chain Hub
 
-| Field | Value |
+- **URL:** `/vendor/login/` → opens **`/vendor/portal/dashboard/`**
+- **Where to create Vendor credentials:**
+  - **Option A:** Hospital Portal → **Supply & Orders** (`/dashboard/?tab=supply`) → **Register Supplier**
+  - **Option B:** Hospital Portal → **Doctors & Staff** (`/dashboard/?tab=staff`) → **+ Add Staff / Doctor** → Role: **`Vendor / Supplier`**
+  - **Option C:** Hospital Portal → `/dashboard/staff-credentials/` → **+ Add Supplier / Vendor**
+
+**What to Test:**
+1. **Issue a Purchase Order (as Hospital Admin):**
+   - In **Supply & Orders**, click **Raise Purchase Order to Vendor**.
+   - Choose the vendor, enter Item Name, SKU Description, Quantity, Unit Price, and Delivery Window.
+   - Click **Issue Purchase Order**.
+   - **Expected:** Success toast shows the generated `PO-` number, and the order appears **immediately** under **Purchase Orders Issued to Vendors** — and **remains visible after refreshing the page**.
+2. **Vendor Dashboard (`/vendor/portal/dashboard/`):**
+   - Sign in with the vendor's email and Security PIN.
+   - **Expected:**
+     - Dark purple sidebar with crisp white text and white **Regal Hospital** logo badge.
+     - On mobile screens, hamburger menu opens/closes the slide-over sidebar cleanly.
+     - **Total Invoiced** card displays cleanly in green (`bg-emerald-50`) with dark readable numbers.
+     - Issued POs appear under **Latest Incoming Orders** with readable PO number, hospital name, item, date, and amount.
+     - Click **Accept** or **Reject** — status updates immediately and **survives page refresh**.
+3. **Vendor Profile & Settings (`/vendor/portal/profile/`):**
+   - **Expected:** Loads the **logged-in vendor's** own details (never another vendor's hardcoded profile).
+   - `GSTIN` does not show a red error when empty or `NOT_PROVIDED`.
+   - Edit Company Legal Name, GSTIN (optional, 15 chars if entered), Dispatch Email, Phone, and Address → click **Save Changes**.
+   - **Expected:** Purple theme, saves to backend + local store, and reflects across the sidebar and Hospital Supply sections.
+
+---
+
+## 4. Input Validation & Security Checks for Testers
+
+Verify these protections across all forms:
+
+- **Length Limits (`maxLength`):** Long strings/code cannot be pasted infinitely into login fields, Hospital Name (`80`), Hospital Code (`20`), City (`50`), Admin Name (`60`), Staff ID (`24`), or Email (`100`).
+- **Character Filtering:** Special characters are stripped from name, city, and hospital code fields.
+- **Wrong Password Handling:** Entering an incorrect password on any login page displays an error message promptly (never hangs loading for minutes).
+- **Role Isolation:** Switching between Super Admin, Hospital Admin, Doctor, Patient, and Vendor accounts should always use **Sign Out** / **Lock** first.
+
+---
+
+## 5. Mobile & Browser Testing Checklist
+
+- Test on **desktop** (Chrome/Edge) and **mobile** (~375–430px width or DevTools mobile mode):
+  - No sideways/horizontal page scrolling.
+  - Form inputs are easy to tap and do not force zoom on iOS Safari.
+  - **Vendor Portal** sidebar opens/closes via the hamburger menu button on mobile.
+  - **Hospital Dashboard** sidebar opens/closes via the mobile menu button.
+  - Tables scroll smoothly left-to-right on small screens.
+- Verify SEO & installability endpoints:
+  - `/sitemap.xml` loads properly.
+  - `/manifest.webmanifest` loads properly.
+
+---
+
+## 6. Quick Bug-Reporting Template (For Testers)
+
+When reporting an issue, please include:
+
+1. **Page URL:** *(e.g. `https://regallhospitall.pages.dev/dashboard/?tab=supply`)*
+2. **Portal / Role:** *(Super Admin / Hospital Admin / Doctor / Staff / Patient / Vendor)*
+3. **Device & Browser:** *(e.g. Windows Chrome, Android Chrome, iPhone Safari)*
+4. **Steps to Reproduce:** *(1, 2, 3…)*
+5. **Expected vs. Actual Result:** *(What should happen vs. what happened)*
+6. **Screenshot** *(and browser DevTools Console error if any)*
+
+---
+
+## 7. Complete Route Reference
+
+| Route | Description |
 | :--- | :--- |
-| **Default Vendor Email** | `vendor@regalhealth.io` *(or `vendor@supplier.com`)* |
-| **Default Vendor Passcode** | `Vendor@2026` |
-| **Custom Vendors** | Created by Hospital Admin under `/dashboard/staff-credentials/` → **+ Add Supplier / Vendor** |
-
----
-
-## 2. Step-by-Step Testing Walkthrough
-
-### Test 1: Super Admin Onboarding a New Hospital
-1. Go to **`/superadmin/login/`**.
-2. Enter `admin@regalhealth.io` and `Admin@2026`, then click **Enter Root Console →**.
-3. On **`/super-vault-access/`**, verify you see the **Hospital Tenant Directory & Credentials** page.
-4. Click **+ Onboard New Hospital**:
-   - **Hospital Name:** e.g. `ABC Hospital`
-   - **Hospital Code:** e.g. `HOSP-001`
-   - **City / Location:** e.g. `Bengaluru`
-   - **Admin Full Name:** e.g. `ABC Admin`
-   - **Admin Email:** e.g. `abcadmin@gmail.com`
-   - **Security Passcode:** Click **Generate** or type your own (e.g. `HOSP#ABCADMIN@2026`)
-5. Click **Create Hospital & Admin**.
-6. **Expected Result:**
-   - A success toast appears and the new **ABC Hospital (`HOSP-001`)** card immediately appears in **Active Hospital Blocks**.
-   - Clicking the **ABC Hospital** card shows the newly created `Admin` credential (`abcadmin@gmail.com`).
-
----
-
-### Test 2: Hospital Admin Login & Creating Doctors / Staff
-1. Go to **`/hospital/login/`**.
-2. Sign in with the Hospital Admin email and passcode you just created (e.g., `abcadmin@gmail.com` / `HOSP#ABCADMIN@2026`).
-3. **Expected Result:**
-   - You land directly on **`/dashboard/`** (not redirected away).
-   - The top header cleanly displays **`ABC Hospital`** and **`HOSP-001`**, with **`● Operational`**.
-4. In the left sidebar, click **Doctors & Staff** (`/dashboard/?tab=staff`).
-5. Click **+ Add Doctor / Staff** (or **Provision**) and create:
-   - **A Doctor** (Role: `Doctor`, Department: `Cardiology`, Fee: `500`, Email: e.g. `doctor1@abchospital.com`, Passcode: e.g. `Doc@2026`).
-   - **A Nurse / Receptionist / Pharmacist** (Role: `Nurse`, Email: e.g. `nurse1@abchospital.com`, Passcode: e.g. `Nurse@2026`).
-6. **Expected Result:** Both appear immediately in the Doctors & Staff table.
-
----
-
-### Test 3: Doctor & Staff Portal Logins
-1. **Test Doctor Login:**
-   - Open **`/doctor/login/`**.
-   - Select **`ABC Hospital`** from the hospital dropdown.
-   - Enter `doctor1@abchospital.com` and `Doc@2026`.
-   - **Expected Result:** Redirects to **`/doctor/dashboard/`** showing the physician workspace.
-2. **Test Staff Login:**
-   - Open **`/hospital/login/`**.
-   - Enter `nurse1@abchospital.com` and `Nurse@2026`.
-   - **Expected Result:** Redirects to **`/dashboard/`** with operational staff access.
-
----
-
-### Test 4: Core Clinical & Operational Modules (Inside `/dashboard/`)
-Once logged into `/dashboard/`, verify these modules from the sidebar or direct routes:
-
-| Module | Route | What to Test |
-| :--- | :--- | :--- |
-| **SmartQ OPD** | `/opd` or `?tab=smartq` | Issue a walk-in OPD token (**+ Issue OPD Token**), select a doctor, and verify the token number increments. |
-| **Patients** | `/patients` | Search patients, register a new patient, verify UHID generation. |
-| **IPD & Bed Census** | `/ipd` | View ward occupancy, admit a patient to an available bed, discharge a patient. |
-| **Emergency Desk** | `/emergency` | Click **Emergency Intake**, assign Red/Yellow/Green triage priority. |
-| **Billing & Checkout** | `/billing` | Generate an invoice for OPD/IPD/Pharmacy charges and record payment. |
-| **Supply & Orders** | `/procurement` / `/pharmacy` | Check medicine stock levels, batch expiry, and vendor purchase orders. |
-| **Staff & Vendor Vault** | `/dashboard/staff-credentials/` | Add/view operational staff and verified vendors for your hospital. |
-
----
-
-## 3. Troubleshooting Tips for First-Time Testers
-
-- **Browser Storage Notice:** When testing without a live Supabase database write (or when Supabase RLS blocks an insert), newly onboarded hospitals and staff created in the browser are persisted in `localStorage` (`curasync_custom_hospitals` and `curasync_custom_staff`). Use the **same browser** (normal or incognito session) to test logging in with newly created credentials.
-- **Role Separation:**
-  - Super Admin credentials (`admin@regalhealth.io` / `Admin@2026`) unlock **`/superadmin/login/`**.
-  - Hospital Admin credentials (`admin@regalhealth.io` / `RegalAdmin@2026!#Key` or newly onboarded admin credentials) unlock **`/hospital/login/`**.
-- **Clearing Stale Sessions:** Click **Sign Out** / **Lock** in the top-right or bottom-left of any portal before switching between Admin, Doctor, Staff, and Patient accounts.
-
----
-
-## 4. Complete Route Reference
-
-| Route | Portal / Module |
-| :--- | :--- |
-| `/` | Workspace Directory (Gateway to all 5 portals) |
-| `/superadmin/login/` | Super Admin Gateway Login |
-| `/super-vault-access/` | Super Admin Multi-Tenant Vault |
-| `/hospital/login/` | Unified Hospital Access (Admin, Nurse, Reception, Pharmacy) |
+| `/` | Gateway Directory (all 5 portals) |
+| `/superadmin/login/` | Super Admin Login (blank form, no token) |
+| `/super-vault-access/` | Super Admin Multi-Tenant Vault & Hospital Onboarding |
+| `/hospital/login/` | Unified Hospital Login (Admin, Nurse, Reception, Pharmacy) |
 | `/dashboard/` | Hospital Command Center |
-| `/dashboard/staff-credentials/` | Hospital Staff & Vendor Governance Vault |
+| `/dashboard/?tab=staff` | Doctors, Staff, Admin & Vendor Directory |
+| `/dashboard/?tab=supply` | Supply, Vendors, Stock & Purchase Orders |
+| `/dashboard/staff-credentials/` | Staff & Vendor Access Governance Vault |
 | `/doctor/login/` | Doctor Portal Login |
 | `/doctor/dashboard/` | Doctor Clinical Workspace |
 | `/patient/login/` | Patient Sign In & Registration |
-| `/patient/` | Patient Portal & UHID Desk |
+| `/patient/` | Patient Dashboard |
+| `/patient/profile/` | Complete / Edit Patient Profile |
+| `/patient/doctors/` | Hospital-Scoped Clinician & Doctor Directory |
+| `/patient/appointments/` | Patient Appointments |
+| `/patient/prescriptions/` | Patient Prescriptions |
 | `/vendor/login/` | Vendor & Supply Hub Login |
-| `/vendor-hub/` | Vendor Dashboard |
-| `/appointments`, `/opd`, `/ipd`, `/emergency`, `/laboratory`, `/radiology`, `/pharmacy`, `/ot`, `/billing`, `/inventory`, `/hr`, `/reports` | Departmental Operational Modules |
+| `/vendor/portal/dashboard/` | Vendor Dashboard & Incoming Orders |
+| `/vendor/portal/profile/` | Vendor Profile & Settings |
