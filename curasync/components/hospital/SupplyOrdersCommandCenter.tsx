@@ -27,7 +27,9 @@ import {
   fetchPurchaseOrders,
   formatHospitalInvoicePaymentStatus,
   formatPurchaseOrderStatus,
+  getCustomPurchaseOrders,
   getHospitalInvoicePaymentBadgeClass,
+  mapPurchaseOrderRow,
   getPurchaseOrderStatusBadgeClass,
   isEligibleHospitalVendor,
   markPurchaseOrderDelivered,
@@ -151,7 +153,30 @@ export function SupplyOrdersCommandCenter({
   const [refreshing, setRefreshing] = useState(false);
   const [vendors, setVendors] = useState<HospitalVendor[]>([]);
   const [internalPurchaseOrders, setInternalPurchaseOrders] = useState<PurchaseOrderRow[]>([]);
-  const purchaseOrders = controlledOrders ? purchaseOrdersProp : internalPurchaseOrders;
+  const [localCreatedOrders, setLocalCreatedOrders] = useState<PurchaseOrderRow[]>([]);
+
+  useEffect(() => {
+    try {
+      const saved = getCustomPurchaseOrders().map((row) => mapPurchaseOrderRow(row));
+      if (saved.length > 0) {
+        setLocalCreatedOrders(saved);
+      }
+    } catch {
+      // Ignore storage read errors
+    }
+  }, []);
+
+  const purchaseOrders = useMemo(() => {
+    const base = controlledOrders ? purchaseOrdersProp : internalPurchaseOrders;
+    const merged = [...localCreatedOrders, ...base];
+    const seen = new Set<string>();
+    return merged.filter((order) => {
+      const key = String(order.po_number || order.id || '').trim();
+      if (!key || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }, [controlledOrders, internalPurchaseOrders, localCreatedOrders, purchaseOrdersProp]);
   const [selectedVendorId, setSelectedVendorId] = useState<string>('ALL');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isVendorModalOpen, setIsVendorModalOpen] = useState(false);
@@ -331,7 +356,19 @@ export function SupplyOrdersCommandCenter({
     void reload(true).then(() => setIsModalOpen(true));
   };
 
-  const handlePoCreated = async (_order?: PurchaseOrderRow) => {
+  const handlePoCreated = async (order?: PurchaseOrderRow) => {
+    if (order) {
+      setLocalCreatedOrders((prev) => {
+        const key = String(order.po_number || order.id || '').trim();
+        return [order, ...prev.filter((row) => String(row.po_number || row.id || '').trim() !== key)];
+      });
+      if (!controlledOrders) {
+        setInternalPurchaseOrders((prev) => {
+          const key = String(order.po_number || order.id || '').trim();
+          return [order, ...prev.filter((row) => String(row.po_number || row.id || '').trim() !== key)];
+        });
+      }
+    }
     await refreshPurchaseOrders();
     await loadVendorsAndOrders(true);
   };
