@@ -92,7 +92,7 @@ export default function DoctorLoginPortal() {
       }
 
       if (!cleanInput || !cleanPasscode) {
-        setErrorMessage('Enter your hospital-issued Doctor ID and security PIN.');
+        setErrorMessage('Enter your hospital-issued Doctor email and security PIN.');
         return;
       }
 
@@ -341,17 +341,18 @@ export default function DoctorLoginPortal() {
                 htmlFor="doctor-portal-identifier"
                 className="mb-2 block text-xs font-semibold uppercase tracking-wide text-slate-500"
               >
-                Doctor ID / Email
+                Doctor Email
               </label>
               <div className="group relative">
                 <Building2 className="absolute left-3.5 top-3.5 h-4 w-4 text-slate-400 transition-colors group-focus-within:text-teal-600" />
                 <input
                   id="doctor-portal-identifier"
-                  type="text"
+                  type="email"
                   name="doctor-portal-identifier"
                   value={identifier}
                   onChange={(e) => setIdentifier(e.target.value)}
                   required
+                  maxLength={100}
                   placeholder="e.g. doctor@hospital.com"
                   className="w-full rounded-xl border border-slate-200 bg-slate-50 py-3 pl-10 pr-4 text-sm font-medium text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-teal-500 focus:bg-white focus:ring-2 focus:ring-teal-500/20"
                   {...LOGIN_IDENTIFIER_INPUT_PROPS}

@@ -105,7 +105,7 @@ export async function authenticateDoctorCredential(
   if (!rawIdentifier || !cleanPasscode) {
     return {
       ok: false,
-      error: 'Enter your Doctor ID or hospital email and security passcode.',
+      error: 'Enter your Doctor email and security passcode.',
     };
   }
 
