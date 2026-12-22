@@ -56,7 +56,15 @@ async function runAuthCall<T extends { data: unknown; error: AuthError | null }>
   fallbackMessage: string,
 ): Promise<AuthCallResult<T>> {
   try {
-    const result = await operation();
+    const result = await Promise.race([
+      operation(),
+      new Promise<never>((_, reject) =>
+        setTimeout(
+          () => reject(new Error(AUTH_SERVER_UNREACHABLE_MESSAGE)),
+          4000,
+        ),
+      ),
+    ]);
 
     if (result.error) {
       warnAuthFailure(context, result.error);

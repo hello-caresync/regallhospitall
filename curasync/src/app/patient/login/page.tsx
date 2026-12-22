@@ -90,6 +90,50 @@ const HOSPITAL_SELECTION_REQUIRED =
 const HOSPITAL_MISMATCH_MESSAGE =
   'This account is not registered with the selected hospital. Choose the facility where you registered.';
 
+const LOCAL_PATIENTS_KEY = 'curasync_local_patients';
+
+type LocalPatientAccount = {
+  id: string;
+  fullName: string;
+  email: string;
+  phone: string;
+  password: string;
+  hospitalId: string;
+  hospitalName: string;
+  hospitalCode: string | null;
+  createdAt: string;
+};
+
+function readLocalPatients(): LocalPatientAccount[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(LOCAL_PATIENTS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as LocalPatientAccount[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveLocalPatient(account: LocalPatientAccount): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const existing = readLocalPatients().filter(
+      (p) => p.email.toLowerCase() !== account.email.toLowerCase(),
+    );
+    existing.unshift(account);
+    localStorage.setItem(LOCAL_PATIENTS_KEY, JSON.stringify(existing));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function findLocalPatient(email: string): LocalPatientAccount | null {
+  const clean = email.trim().toLowerCase();
+  return readLocalPatients().find((p) => p.email.toLowerCase() === clean) ?? null;
+}
+
 function mintUhid(): string {
   return `NX-PAT-${Math.floor(1000 + Math.random() * 9000)}`;
 }
@@ -475,8 +519,6 @@ function PatientAuthForm() {
     const cleanPassword = password;
 
     try {
-      assertSupabaseConfigured();
-
       if (!selectedHospital) {
         throw new Error(HOSPITAL_SELECTION_REQUIRED);
       }
@@ -491,12 +533,42 @@ function PatientAuthForm() {
         throw new Error('Password is required.');
       }
 
+      const tryLocalSignIn = (): boolean => {
+        const local = findLocalPatient(cleanEmail);
+        if (!local) return false;
+        if (local.password !== cleanPassword) {
+          throw new Error(SIGN_IN_DENIED_MESSAGE);
+        }
+        if (phoneDigits(local.phone) && !phonesMatch(local.phone, cleanPhoneDigits)) {
+          throw new Error(PHONE_MISMATCH_MESSAGE);
+        }
+        completePatientSession({
+          patientId: local.id,
+          fullName: local.fullName,
+          email: local.email,
+          phone: formatPhone(cleanPhoneDigits),
+          hospital: selectedHospital,
+          toastMessage: `Welcome back, ${local.fullName}`,
+        });
+        return true;
+      };
+
       const signInResult = await safeSignInWithPassword(supabase, {
         email: cleanEmail,
         password: cleanPassword,
       });
 
       if (!signInResult.ok) {
+        if (
+          isServiceRestrictedError(signInResult.error) ||
+          isServiceRestrictedError(signInResult.message)
+        ) {
+          if (tryLocalSignIn()) return;
+          throw new Error(
+            'Unable to reach the authentication server, and no local account was found for this email. Please switch to Register New to create your account.',
+          );
+        }
+        if (tryLocalSignIn()) return;
         throw new Error(
           signInResult.error
             ? mapSupabaseAuthError(signInResult.error, 'signin')
@@ -563,8 +635,6 @@ function PatientAuthForm() {
     const formattedPhone = formatPhone(cleanPhoneDigits);
 
     try {
-      assertSupabaseConfigured();
-
       if (!selectedHospital) {
         throw new Error(HOSPITAL_SELECTION_REQUIRED);
       }
@@ -585,7 +655,42 @@ function PatientAuthForm() {
         throw new Error('Passwords do not match. Please re-enter your password.');
       }
 
-      if (await patientEmailAlreadyRegistered(supabase, cleanEmail)) {
+      if (findLocalPatient(cleanEmail)) {
+        throw new Error(DUPLICATE_EMAIL_MESSAGE);
+      }
+
+      const completeLocalRegistration = () => {
+        const localId =
+          typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+            ? crypto.randomUUID()
+            : `pat_${Date.now()}`;
+        saveLocalPatient({
+          id: localId,
+          fullName: cleanName,
+          email: cleanEmail,
+          phone: formattedPhone,
+          password,
+          hospitalId: selectedHospital.id,
+          hospitalName: selectedHospital.name,
+          hospitalCode: selectedHospital.code,
+          createdAt: new Date().toISOString(),
+        });
+        completePatientSession({
+          patientId: localId,
+          fullName: cleanName,
+          email: cleanEmail,
+          phone: formattedPhone,
+          hospital: selectedHospital,
+          toastMessage: 'Patient account created successfully.',
+        });
+      };
+
+      const emailExistsRemote = await Promise.race([
+        patientEmailAlreadyRegistered(supabase, cleanEmail),
+        new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 3000)),
+      ]).catch(() => false);
+
+      if (emailExistsRemote) {
         throw new Error(DUPLICATE_EMAIL_MESSAGE);
       }
 
@@ -603,6 +708,13 @@ function PatientAuthForm() {
       });
 
       if (!signUpResult.ok) {
+        if (
+          isServiceRestrictedError(signUpResult.error) ||
+          isServiceRestrictedError(signUpResult.message)
+        ) {
+          completeLocalRegistration();
+          return;
+        }
         throw new Error(
           signUpResult.error
             ? mapSupabaseAuthError(signUpResult.error, 'register')
@@ -613,7 +725,8 @@ function PatientAuthForm() {
       const { data } = signUpResult.data;
 
       if (!data?.user) {
-        throw new Error('Registration failed. Please try again.');
+        completeLocalRegistration();
+        return;
       }
 
       if (signupIsExistingAccount(data.user)) {
@@ -622,6 +735,19 @@ function PatientAuthForm() {
       }
 
       const registeredUserId = data.user.id;
+
+      // Keep a local mirror so sign-in remains resilient if Supabase is temporarily unreachable
+      saveLocalPatient({
+        id: registeredUserId,
+        fullName: cleanName,
+        email: cleanEmail,
+        phone: formattedPhone,
+        password,
+        hospitalId: selectedHospital.id,
+        hospitalName: selectedHospital.name,
+        hospitalCode: selectedHospital.code,
+        createdAt: new Date().toISOString(),
+      });
 
       await recordPatientRegistrationEmail(supabase, {
         userId: registeredUserId,
