@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ChevronLeft, PanelLeftClose, PanelLeftOpen, Wifi } from 'lucide-react';
+import { ChevronLeft, Menu, PanelLeftClose, PanelLeftOpen, Wifi, X } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 
 import { HospitalLogo } from '@/components/common/Logo';
@@ -23,17 +23,32 @@ export function VendorShell({ children }: VendorShellProps) {
   const toggleSidebar = useVendorAppStore((s) => s.toggleSidebar);
   const realtimeConnected = useVendorAppStore((s) => s.realtimeConnected);
   const [companyName, setCompanyName] = useState('Vendor Portal');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
     setCompanyName(resolveVendorCompanyDisplayName(getVendorSession()));
   }, []);
 
+  useEffect(() => {
+    setMobileMenuOpen(false);
+  }, [pathname]);
+
   const sidebarWidth = collapsed ? 'w-[4.5rem]' : 'w-64';
 
   return (
     <div className={`min-h-screen text-base ${vendorClasses.canvas}`}>
+      {mobileMenuOpen ? (
+        <div
+          className="fixed inset-0 z-40 bg-slate-950/50 backdrop-blur-xs md:hidden"
+          onClick={() => setMobileMenuOpen(false)}
+          aria-hidden
+        />
+      ) : null}
+
       <aside
-        className={`fixed top-0 left-0 z-50 flex h-screen flex-col overflow-hidden bg-gradient-to-b from-[#2e1053] via-[#3b1569] to-[#240b42] text-white shadow-xl transition-[width] duration-200 ${sidebarWidth}`}
+        className={`fixed top-0 left-0 z-50 flex h-screen flex-col overflow-hidden bg-gradient-to-b from-[#2e1053] via-[#3b1569] to-[#240b42] text-white shadow-xl transition-all duration-200 ${sidebarWidth} ${
+          mobileMenuOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
+        }`}
         aria-label="Vendor navigation"
       >
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/10 px-3 pb-3 pt-6">
@@ -111,9 +126,19 @@ export function VendorShell({ children }: VendorShellProps) {
         className={`flex min-h-screen flex-col transition-[margin] duration-200 ${collapsed ? 'md:ml-[4.5rem]' : 'md:ml-64'}`}
       >
         <header
-          className={`sticky top-0 z-40 flex flex-wrap items-center justify-between gap-3 px-4 py-3 backdrop-blur ${vendorClasses.topBar}`}
+          className={`sticky top-0 z-30 flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 backdrop-blur sm:gap-3 sm:px-4 sm:py-3 ${vendorClasses.topBar}`}
         >
-          <HospitalSelector />
+          <div className="flex min-w-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              className="rounded-lg border border-purple-200 bg-white p-2 text-[#2e1053] md:hidden"
+              aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+            >
+              {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+            </button>
+            <HospitalSelector />
+          </div>
           <div className="flex items-center gap-2">
             <span
               className={`inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[10px] font-bold ${

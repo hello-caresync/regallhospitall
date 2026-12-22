@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 
 import { REGAL_HMS_DESCRIPTION } from "@/lib/regal/brand";
@@ -15,13 +15,65 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://regallhospitall.pages.dev";
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  maximumScale: 5,
+  viewportFit: "cover",
+  themeColor: "#0e7490",
+};
+
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: {
-    default: "Regal Hospital",
+    default: "Regal Hospital — CareSync HMS",
     template: "%s · Regal Hospital",
   },
   description: REGAL_HMS_DESCRIPTION,
-  applicationName: "Regal Hospital",
+  applicationName: "Regal Hospital HMS",
+  keywords: [
+    "Regal Hospital",
+    "CareSync HMS",
+    "Hospital Management System",
+    "Patient Portal",
+    "Doctor Portal",
+    "OPD Queue",
+    "IPD Bed Management",
+    "Pharmacy Supply Chain",
+    "Vendor Portal",
+    "Bengaluru Hospital",
+  ],
+  authors: [{ name: "Regal Multispeciality Hospital" }],
+  alternates: {
+    canonical: "/",
+  },
+  openGraph: {
+    type: "website",
+    locale: "en_IN",
+    url: SITE_URL,
+    siteName: "Regal Hospital HMS",
+    title: "Regal Hospital — CareSync HMS",
+    description: REGAL_HMS_DESCRIPTION,
+    images: [{ url: "/regal-hospital-logo.png", width: 512, height: 512, alt: "Regal Hospital" }],
+  },
+  twitter: {
+    card: "summary",
+    title: "Regal Hospital — CareSync HMS",
+    description: REGAL_HMS_DESCRIPTION,
+    images: ["/regal-hospital-logo.png"],
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+    },
+  },
   icons: {
     icon: [{ url: "/regal-hospital-logo.png", type: "image/png" }],
     apple: "/regal-hospital-logo.png",
