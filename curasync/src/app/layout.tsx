@@ -56,13 +56,13 @@ export const metadata: Metadata = {
     siteName: "Regal Hospital HMS",
     title: "Regal Hospital — CareSync HMS",
     description: REGAL_HMS_DESCRIPTION,
-    images: [{ url: "/regal-hospital-logo.png", width: 512, height: 512, alt: "Regal Hospital" }],
+    images: [{ url: "/logo_of_regal-removebg-preview.png", width: 512, height: 512, alt: "Regal Hospital" }],
   },
   twitter: {
     card: "summary",
     title: "Regal Hospital — CareSync HMS",
     description: REGAL_HMS_DESCRIPTION,
-    images: ["/regal-hospital-logo.png"],
+    images: ["/logo_of_regal-removebg-preview.png"],
   },
   robots: {
     index: true,
@@ -75,8 +75,8 @@ export const metadata: Metadata = {
     },
   },
   icons: {
-    icon: [{ url: "/regal-hospital-logo.png", type: "image/png" }],
-    apple: "/regal-hospital-logo.png",
+    icon: [{ url: "/logo_of_regal-removebg-preview.png", type: "image/png" }],
+    apple: "/logo_of_regal-removebg-preview.png",
   },
 };
 

@@ -12,12 +12,12 @@ export default function manifest(): MetadataRoute.Manifest {
     theme_color: '#0e7490',
     icons: [
       {
-        src: '/regal-hospital-logo.png',
+        src: '/logo_of_regal-removebg-preview.png',
         sizes: '192x192',
         type: 'image/png',
       },
       {
-        src: '/regal-hospital-logo.png',
+        src: '/logo_of_regal-removebg-preview.png',
         sizes: '512x512',
         type: 'image/png',
       },
