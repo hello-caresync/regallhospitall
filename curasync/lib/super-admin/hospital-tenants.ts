@@ -220,10 +220,16 @@ export async function fetchSuperAdminHospitalTenants(
 
   if (supabase) {
     try {
-      const { data, error } = await supabase
-        .from('hospitals')
-        .select('id, hospital_code, name, city, status, facility_code, is_active')
-        .order('name', { ascending: true });
+      const timeoutPromise = new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error('Hospitals query timeout')), 4000),
+      );
+      const { data, error } = await Promise.race([
+        supabase
+          .from('hospitals')
+          .select('id, hospital_code, name, city, status, facility_code, is_active')
+          .order('name', { ascending: true }),
+        timeoutPromise,
+      ]);
 
       if (!error && Array.isArray(data)) {
         remoteRows = data as Record<string, unknown>[];
