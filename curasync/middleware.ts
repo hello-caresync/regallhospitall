@@ -218,7 +218,15 @@ export async function middleware(request: NextRequest) {
   if (zone === 'patient') {
     const supabaseClient = createMiddlewareSupabase(request);
     applyCookies = supabaseClient.applyCookies;
-    const supabaseUser = await supabaseClient.getUser();
+    let supabaseUser: { id: string } | null = null;
+    try {
+      supabaseUser = await Promise.race([
+        supabaseClient.getUser(),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 2500)),
+      ]);
+    } catch {
+      supabaseUser = null;
+    }
     supabaseUserId = supabaseUser?.id ?? null;
 
     const authenticated = hasPatientPortalSession(request, supabaseUserId);
