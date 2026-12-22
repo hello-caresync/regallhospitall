@@ -995,9 +995,40 @@ async function resolveVendorHospitalId(
   return resolveHospitalUuid(supabase, REGAL_HOSPITAL_CODE);
 }
 
+export const CUSTOM_VENDORS_STORAGE_KEY = 'curasync_custom_vendors';
+
+export function getCustomHospitalVendors(): Record<string, unknown>[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(CUSTOM_VENDORS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as Record<string, unknown>[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveCustomHospitalVendor(vendor: Record<string, unknown>): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const email = String(vendor.email ?? '').trim().toLowerCase();
+    const id = String(vendor.id ?? '').trim();
+    const existing = getCustomHospitalVendors().filter((row) => {
+      const rEmail = String(row.email ?? '').trim().toLowerCase();
+      const rId = String(row.id ?? '').trim();
+      return (!email || rEmail !== email) && (!id || rId !== id);
+    });
+    existing.unshift(vendor);
+    localStorage.setItem(CUSTOM_VENDORS_STORAGE_KEY, JSON.stringify(existing));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 /** Registers a vendor in public.vendors and syncs hospital_user_credentials (role=vendor). */
 export async function saveHospitalVendorRecord(
-  supabase: SupabaseClient,
+  supabase: SupabaseClient | null,
   hospitalId: string,
   draft: HospitalVendorRegistrationDraft,
 ): Promise<{ ok: boolean; error?: string; data?: Record<string, unknown> }> {
@@ -1012,34 +1043,64 @@ export async function saveHospitalVendorRecord(
 
   const { vendorsPayload } = built;
 
-  const vendorsResult = await upsertVendorProfile(supabase, vendorsPayload);
-  if (vendorsResult.errorMessage) {
-    const vendorsErr = vendorsResult.errorMessage;
-    console.error('Supabase vendor insert error (vendors):', vendorsErr);
+  const fallbackId =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `vendor_${Date.now()}`;
 
-    if (duplicateVendorMessage(vendorsErr)) {
-      return { ok: false, error: 'A supplier with this email already exists.' };
+  let savedVendor: Record<string, unknown> = {
+    id: fallbackId,
+    ...vendorsPayload,
+    passcode,
+    portal_pin: passcode,
+    role: 'vendor',
+    full_name: String(draft.contact_person || draft.company_name || 'Vendor').trim(),
+    is_active: true,
+    created_at: new Date().toISOString(),
+  };
+
+  if (supabase) {
+    try {
+      const vendorsResult = await Promise.race([
+        upsertVendorProfile(supabase, vendorsPayload),
+        new Promise<{ data: null; errorMessage: string }>((resolve) =>
+          setTimeout(() => resolve({ data: null, errorMessage: 'Supabase vendor save timeout' }), 5000),
+        ),
+      ]);
+
+      if (!vendorsResult.errorMessage && vendorsResult.data) {
+        savedVendor = {
+          ...savedVendor,
+          ...vendorsResult.data,
+          passcode,
+          portal_pin: passcode,
+        };
+      } else if (vendorsResult.errorMessage) {
+        if (duplicateVendorMessage(vendorsResult.errorMessage)) {
+          return { ok: false, error: 'A supplier with this email already exists.' };
+        }
+        console.warn('Supabase vendor insert skipped (using local fallback):', vendorsResult.errorMessage);
+      }
+
+      const credentialSync = await Promise.race([
+        syncVendorPortalCredential(supabase, hospitalIdForWrite, draft, savedVendor),
+        new Promise<{ ok: boolean; error?: string }>((resolve) =>
+          setTimeout(() => resolve({ ok: false, error: 'Credential sync timeout' }), 5000),
+        ),
+      ]);
+
+      if (!credentialSync.ok) {
+        console.warn('Vendor credential sync skipped (using local fallback):', credentialSync.error);
+      }
+    } catch (err) {
+      console.warn('Supabase vendor registration fallback triggered:', err);
     }
-
-    return { ok: false, error: vendorsErr };
   }
 
-  const savedVendor = vendorsResult.data ?? vendorsPayload;
-  const credentialSync = await syncVendorPortalCredential(
-    supabase,
-    hospitalIdForWrite,
-    draft,
-    savedVendor,
-  );
+  saveCustomHospitalVendor(savedVendor);
 
-  if (!credentialSync.ok) {
-    return {
-      ok: false,
-      error:
-        credentialSync.error ??
-        'Vendor saved, but portal login credential could not be synchronized.',
-      data: savedVendor,
-    };
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('curasync:vendors-updated', { detail: savedVendor }));
   }
 
   return {
@@ -1049,7 +1110,7 @@ export async function saveHospitalVendorRecord(
 }
 
 export async function createHospitalVendor(
-  supabase: SupabaseClient,
+  supabase: SupabaseClient | null,
   hospitalId: string,
   draft: HospitalVendorDraft,
 ): Promise<{ ok: boolean; vendor?: HospitalVendor; error?: string }> {

@@ -338,7 +338,7 @@ export function SupplyOrdersCommandCenter({
 
   const handleRegisterVendor = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!supabase || isSavingVendor) return;
+    if (isSavingVendor) return;
     setIsSavingVendor(true);
     try {
       const result = await createHospitalVendor(supabase, nodeId, {

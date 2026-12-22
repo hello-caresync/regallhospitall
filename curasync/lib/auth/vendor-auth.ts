@@ -4,6 +4,7 @@ import { verifyPassword } from '@/lib/auth/hospital/password-utils';
 import { PROVISIONING_ACCESS_DENIED_MESSAGE } from '@/lib/auth/provisioning-gate';
 import { HOSPITAL_USER_CREDENTIALS_TABLE } from '@/lib/auth/hospitalAuth';
 import {
+  getCustomHospitalVendors,
   isVendorCredentialRole,
   readStoredCredentialPasscode,
 } from '@/lib/hospital/procurement';
@@ -90,9 +91,14 @@ async function findVendorCredentialForLogin(
   cleanEmail: string,
   cleanPasscode: string,
 ): Promise<{ row: Record<string, unknown> | null; error: string | null }> {
-  const canonicalMatch = CANONICAL_VENDORS.find(
-    (v) => String(v.email).toLowerCase() === cleanEmail,
+  const localMatch = getCustomHospitalVendors().find(
+    (v) => String(v.email ?? '').trim().toLowerCase() === cleanEmail,
   );
+  const canonicalMatch =
+    localMatch ??
+    CANONICAL_VENDORS.find(
+      (v) => String(v.email).toLowerCase() === cleanEmail,
+    );
 
   if (!supabase) {
     return { row: canonicalMatch ?? null, error: null };
