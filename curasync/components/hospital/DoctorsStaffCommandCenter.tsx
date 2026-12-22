@@ -19,14 +19,14 @@ import {
   type StaffRole,
 } from '@/lib/hospital/staff-directory';
 import { getCustomHospitalStaff } from '@/lib/super-admin/staff-credentials-loader';
-import { saveHospitalVendorRecord } from '@/lib/hospital/procurement';
+import { getCustomHospitalVendors, saveHospitalVendorRecord } from '@/lib/hospital/procurement';
 import { HOSPITAL_TENANT_ID } from '@/lib/regal/constants';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
 const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
 const supabase = supabaseUrl && supabaseKey ? createClient(supabaseUrl, supabaseKey) : null;
 
-type RoleFilter = 'all' | StaffRole;
+type RoleFilter = 'all' | StaffRole | 'vendor';
 
 const EMPTY_DRAFT: StaffDirectoryDraft = {
   staff_id_code: '',
@@ -43,9 +43,10 @@ const EMPTY_DRAFT: StaffDirectoryDraft = {
   is_active: true,
 };
 
-function roleLabel(role: StaffRole): string {
+function roleLabel(role: StaffRole | 'vendor'): string {
   if (role === 'admin') return 'Admin';
   if (role === 'staff') return 'Staff';
+  if (role === 'vendor') return 'Vendor';
   return 'Doctor';
 }
 
@@ -61,6 +62,11 @@ function isDoctorMember(member: HospitalStaffMember): boolean {
 
 function isAdminMember(member: HospitalStaffMember): boolean {
   return roleKey(member) === 'admin';
+}
+
+function isVendorMember(member: HospitalStaffMember): boolean {
+  const key = roleKey(member);
+  return key === 'vendor' || key === 'supplier';
 }
 
 function isOperationalStaffMember(member: HospitalStaffMember): boolean {
@@ -103,7 +109,7 @@ export function DoctorsStaffCommandCenter({
 
   const readLocalMembers = useCallback((): HospitalStaffMember[] => {
     const target = nodeId.trim().toLowerCase();
-    return getCustomHospitalStaff()
+    const staffMembers: HospitalStaffMember[] = getCustomHospitalStaff()
       .filter((row) => {
         const rowHosp = String(row.hospital_id ?? '').trim().toLowerCase();
         const rowCode = String(row.hospital_code ?? '').trim().toLowerCase();
@@ -132,6 +138,23 @@ export function DoctorsStaffCommandCenter({
           is_active: row.is_active !== false,
         };
       });
+
+    const vendorMembers: HospitalStaffMember[] = getCustomHospitalVendors().map((v) => ({
+      id: String(v.id ?? `vendor-${String(v.email ?? '')}`),
+      hospital_id: String(v.hospital_id ?? nodeId),
+      staff_id_code: String(v.vendor_code ?? 'VND').trim(),
+      full_name: String(v.company_name ?? v.contact_person ?? v.full_name ?? 'Vendor').trim(),
+      email: String(v.email ?? '').trim().toLowerCase(),
+      passcode_key: String(v.passcode ?? v.portal_pin ?? v.passcode_key ?? '').trim(),
+      role: 'staff',
+      raw_role: 'vendor',
+      department: 'Supplies & Procurement',
+      qualification: '',
+      consultation_fee: null,
+      is_active: v.is_active !== false,
+    }));
+
+    return [...staffMembers, ...vendorMembers];
   }, [nodeId]);
 
   const fetchHospitalStaffDirectory = useCallback(
@@ -227,7 +250,14 @@ export function DoctorsStaffCommandCenter({
       if (roleFilter === 'doctor' && !isDoctorMember(row)) return false;
       if (roleFilter === 'staff' && !matchesStaffTabMember(row)) return false;
       if (roleFilter === 'admin' && !isAdminMember(row)) return false;
-      if (roleFilter !== 'all' && roleFilter !== 'doctor' && roleFilter !== 'staff' && roleFilter !== 'admin') {
+      if (roleFilter === 'vendor' && !isVendorMember(row)) return false;
+      if (
+        roleFilter !== 'all' &&
+        roleFilter !== 'doctor' &&
+        roleFilter !== 'staff' &&
+        roleFilter !== 'admin' &&
+        roleFilter !== 'vendor'
+      ) {
         return false;
       }
       if (!needle) return true;
@@ -385,7 +415,7 @@ export function DoctorsStaffCommandCenter({
       <section className="min-w-0 space-y-4 overflow-hidden rounded-2xl border border-slate-200 bg-white p-3 sm:p-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap gap-2">
-            {(['all', 'doctor', 'staff', 'admin'] as const).map((id) => (
+            {(['all', 'doctor', 'staff', 'admin', 'vendor'] as const).map((id) => (
               <button
                 key={id}
                 type="button"
