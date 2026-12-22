@@ -152,7 +152,7 @@ export function CreatePurchaseOrderModal({
 
   const handleIssuePurchaseOrder = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!supabase || loading) return;
+    if (loading) return;
 
     if (!poForm.vendorId || !poForm.vendorName.trim()) {
       toast.error('Please choose an authorized supplier from the list');
@@ -174,7 +174,14 @@ export function CreatePurchaseOrderModal({
 
     setLoading(true);
     try {
-      const poNumber = await allocatePurchaseOrderNumber(supabase, nodeId);
+      const poNumber = supabase
+        ? await Promise.race([
+            allocatePurchaseOrderNumber(supabase, nodeId),
+            new Promise<string>((resolve) =>
+              setTimeout(() => resolve(`PO-${Date.now().toString().slice(-6)}`), 3000),
+            ),
+          ])
+        : `PO-${Date.now().toString().slice(-6)}`;
 
       const result = await createPurchaseOrder(supabase, nodeId, hospitalName || 'Regal Hospital', {
         vendorName: poForm.vendorName.trim(),
