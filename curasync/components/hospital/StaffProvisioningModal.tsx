@@ -244,8 +244,11 @@ export function StaffProvisioningModal({
             <input
               type="text"
               required
+              maxLength={60}
               value={form.full_name}
-              onChange={(e) => setForm({ ...form, full_name: e.target.value })}
+              onChange={(e) =>
+                setForm({ ...form, full_name: e.target.value.replace(/[^a-zA-Z\s.\-]/g, '') })
+              }
               className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
               placeholder="e.g. Full name"
             />

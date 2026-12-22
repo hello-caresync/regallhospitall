@@ -115,6 +115,7 @@ function SuperAdminLoginContent() {
                 <input
                   type="email"
                   required
+                  maxLength={100}
                   name="superadmin-identifier"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
@@ -132,6 +133,7 @@ function SuperAdminLoginContent() {
                   <input
                     type={showPasscode ? 'text' : 'password'}
                     required
+                    maxLength={64}
                     name="superadmin-passkey"
                     value={passcode}
                     onChange={(e) => setPasscode(e.target.value)}

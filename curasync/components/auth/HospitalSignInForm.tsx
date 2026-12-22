@@ -211,6 +211,7 @@ export function HospitalSignInForm({
             <input
               type="text"
               required
+              maxLength={100}
               name="hospital-portal-identifier"
               value={identifier}
               onChange={(e) => setIdentifier(e.target.value)}
@@ -230,6 +231,7 @@ export function HospitalSignInForm({
             <input
               type={showPasscode ? 'text' : 'password'}
               required
+              maxLength={64}
               name="hospital-portal-passcode"
               value={passcode}
               onChange={(e) => setPasscode(e.target.value)}

@@ -229,7 +229,8 @@ export function OnboardHospitalModal({
             <label className="text-[11px] font-bold uppercase text-slate-500">Hospital Name</label>
             <input
               value={hospitalName}
-              onChange={(e) => setHospitalName(e.target.value)}
+              maxLength={80}
+              onChange={(e) => setHospitalName(e.target.value.replace(/[^a-zA-Z0-9\s&.\-]/g, ''))}
               className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
               placeholder="e.g. City Hospital"
               required
@@ -241,7 +242,8 @@ export function OnboardHospitalModal({
               <label className="text-[11px] font-bold uppercase text-slate-500">Hospital Code</label>
               <input
                 value={hospitalCode}
-                onChange={(e) => setHospitalCode(e.target.value.toUpperCase())}
+                maxLength={20}
+                onChange={(e) => setHospitalCode(e.target.value.toUpperCase().replace(/[^A-Z0-9\-]/g, ''))}
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs"
                 placeholder="e.g. HOSP-00"
                 required
@@ -251,7 +253,8 @@ export function OnboardHospitalModal({
               <label className="text-[11px] font-bold uppercase text-slate-500">City / Location</label>
               <input
                 value={city}
-                onChange={(e) => setCity(e.target.value)}
+                maxLength={50}
+                onChange={(e) => setCity(e.target.value.replace(/[^a-zA-Z\s,.\-]/g, ''))}
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
                 placeholder="e.g. City name"
                 required
@@ -273,7 +276,8 @@ export function OnboardHospitalModal({
             <label className="text-[11px] font-bold uppercase text-slate-500">Admin Full Name</label>
             <input
               value={adminName}
-              onChange={(e) => setAdminName(e.target.value)}
+              maxLength={60}
+              onChange={(e) => setAdminName(e.target.value.replace(/[^a-zA-Z\s.\-]/g, ''))}
               className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
               placeholder="e.g. Full name"
               required
@@ -284,6 +288,7 @@ export function OnboardHospitalModal({
             <label className="text-[11px] font-bold uppercase text-slate-500">Admin Email</label>
             <input
               type="email"
+              maxLength={100}
               value={adminEmail}
               onChange={(e) => {
                 const email = e.target.value;

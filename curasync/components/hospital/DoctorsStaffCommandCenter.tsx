@@ -485,15 +485,27 @@ export function DoctorsStaffCommandCenter({
               <input
                 required
                 disabled={isSaving}
+                maxLength={60}
                 value={draft.full_name}
-                onChange={(e) => setDraft((prev) => ({ ...prev, full_name: e.target.value }))}
+                onChange={(e) =>
+                  setDraft((prev) => ({
+                    ...prev,
+                    full_name: e.target.value.replace(/[^a-zA-Z0-9\s.&\-]/g, ''),
+                  }))
+                }
                 placeholder="Full name"
                 className="col-span-2 rounded-xl border border-slate-200 px-3 py-2.5"
               />
               <input
                 disabled={isSaving}
+                maxLength={24}
                 value={draft.staff_id_code}
-                onChange={(e) => setDraft((prev) => ({ ...prev, staff_id_code: e.target.value }))}
+                onChange={(e) =>
+                  setDraft((prev) => ({
+                    ...prev,
+                    staff_id_code: e.target.value.toUpperCase().replace(/[^A-Z0-9\-]/g, ''),
+                  }))
+                }
                 placeholder="Staff ID (optional)"
                 className="rounded-xl border border-slate-200 px-3 py-2.5 font-mono"
               />

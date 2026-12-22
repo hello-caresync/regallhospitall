@@ -458,12 +458,25 @@ export function SuperAdminHospitalBlocksDashboard({
     const confirmed = window.confirm(`Remove the login for ${staff.full_name}?`);
     if (!confirmed) return;
 
+    setDeletingStaffId(staff.id);
+    // Remove from local storage immediately so delete always works across refresh
+    try {
+      const targetEmail = staff.email.trim().toLowerCase();
+      const keptStaff = getCustomHospitalStaff().filter(
+        (row) => row.id !== staff.id && String(row.email ?? '').trim().toLowerCase() !== targetEmail,
+      );
+      localStorage.setItem('curasync_custom_staff', JSON.stringify(keptStaff));
+    } catch {
+      // Ignore storage errors
+    }
+    setCredentials((prev) => prev.filter((row) => row.id !== staff.id));
+
     if (!supabase) {
-      toast.error('Supabase is not configured.');
+      setDeletingStaffId(null);
+      toast.success(`Removed ${staff.full_name}.`);
       return;
     }
 
-    setDeletingStaffId(staff.id);
     try {
       if (staff.staff_type === 'Doctor') {
         const doctorFilters = [`email.eq.${staff.email.trim().toLowerCase()}`];
