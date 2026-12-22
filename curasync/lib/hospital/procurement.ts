@@ -764,7 +764,18 @@ export async function fetchRegisteredVendors(
   supabase: SupabaseClient,
   hospitalId: string,
 ): Promise<HospitalVendor[]> {
-  const rows = await fetchVendorDirectoryRows(supabase, hospitalId);
+  const vendorsResult = await fetchVendorDirectoryRows(supabase, hospitalId);
+  const rows = [...vendorsResult];
+  const localVendors = getCustomHospitalVendors();
+  for (const lv of localVendors) {
+    const lvEmail = String(lv.email ?? '').trim().toLowerCase();
+    if (
+      lvEmail &&
+      !rows.some((r) => String(r.email ?? '').trim().toLowerCase() === lvEmail)
+    ) {
+      rows.push(lv);
+    }
+  }
 
   const seen = new Set<string>();
   const vendors: HospitalVendor[] = [];
@@ -922,21 +933,36 @@ async function syncVendorPortalCredential(
     payload.employee_id = String(existingCredential.data.employee_id);
   }
 
-  let { data, error } = await supabase
-    .from(HOSPITAL_USER_CREDENTIALS_TABLE)
-    .upsert(payload, { onConflict: 'email' })
-    .select('*')
-    .maybeSingle();
+  let data: Record<string, unknown> | null = null;
+  let error: { message: string } | null = null;
 
-  if (error && /employee_id|unique|duplicate/i.test(error.message)) {
-    delete payload.employee_id;
-    const retry = await supabase
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const res = await supabase
       .from(HOSPITAL_USER_CREDENTIALS_TABLE)
       .upsert(payload, { onConflict: 'email' })
       .select('*')
       .maybeSingle();
-    data = retry.data;
-    error = retry.error;
+
+    if (!res.error) {
+      data = res.data as Record<string, unknown> | null;
+      error = null;
+      break;
+    }
+
+    const missingCol = res.error.message.match(/Could not find the '([^']+)' column/i)?.[1] ??
+      res.error.message.match(/column [\w."]+\.([a-z_]+) does not exist/i)?.[1];
+    if (missingCol && missingCol in payload && missingCol !== 'email') {
+      delete payload[missingCol];
+      continue;
+    }
+
+    if (/employee_id|unique|duplicate/i.test(res.error.message) && 'employee_id' in payload) {
+      delete payload.employee_id;
+      continue;
+    }
+
+    error = res.error;
+    break;
   }
 
   if (error) {
