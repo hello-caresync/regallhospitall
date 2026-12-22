@@ -140,7 +140,13 @@ export async function savePatientProfileRow(
       delete row[missing];
       continue;
     }
-    if (isMissingSchemaError(error.message)) return null;
+    if (
+      isMissingSchemaError(error.message) ||
+      /row-level security|permission denied|42501/i.test(error.message)
+    ) {
+      console.warn('[patient-signup] profiles upsert skipped due to RLS:', error.message);
+      return null;
+    }
     return error.message;
   }
   return null;
