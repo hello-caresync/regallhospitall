@@ -8,7 +8,7 @@ import {
 } from '@/lib/hospital/hospital-node';
 import { isHospitalUuid, resolveHospitalUuid } from '@/lib/hospital/resolve-hospital-context';
 import { HOSPITAL_TENANT_ID } from '@/lib/regal/constants';
-import { HOSPITAL_DOCTORS, directoryDoctorId } from '@/lib/constants/hospitalData';
+import { getCustomHospitalStaff } from '@/lib/super-admin/staff-credentials-loader';
 
 export const DOCTOR_BOOKING_SELECT =
   'doctor_id, doctor_code, employee_id, registration_number, full_name, name, doctor_name, department, specialization, specialty, qualification, room_number, consultation_fee, fee, is_active, is_available, status, hospital_id, hospital_code, experience';
@@ -269,11 +269,32 @@ async function buildDoctorHospitalFilterIds(
   return Array.from(values);
 }
 
-/** Fetch active bookable doctors from `public.doctors` with lenient hospital + status matching. */
+/** Fetch active bookable doctors strictly from hospital-saved records (`public.doctors`, `public.hospital_staff`, or local admin-added doctors). */
 export async function fetchBookableDoctors(
-  supabase: SupabaseClient,
+  supabase: SupabaseClient | null,
   hospitalId = HOSPITAL_TENANT_ID,
 ): Promise<BookableDoctorRecord[]> {
+  const targetHospital = String(hospitalId ?? '').trim().toLowerCase();
+
+  const localDoctors: BookableDoctorRecord[] = getCustomHospitalStaff()
+    .filter((row) => {
+      const role = String(row.role ?? '').trim().toLowerCase();
+      if (!role.includes('doctor')) return false;
+      if (row.is_active === false) return false;
+      const rowHosp = String(row.hospital_id ?? '').trim().toLowerCase();
+      const rowCode = String(row.hospital_code ?? '').trim().toLowerCase();
+      if (!targetHospital) return true;
+      return rowHosp === targetHospital || rowCode === targetHospital;
+    })
+    .map((row) => mapBookableDoctorRecord(asRecord(row)))
+    .filter((doc): doc is BookableDoctorRecord => doc !== null);
+
+  if (!supabase) {
+    return filterBlockedPhantomDoctors(
+      localDoctors.sort((a, b) => a.full_name.localeCompare(b.full_name)),
+    );
+  }
+
   try {
     const filterIds = await buildDoctorHospitalFilterIds(supabase, hospitalId);
     const orFilter = buildHospitalDirectoryOrFilter(filterIds);
@@ -290,29 +311,16 @@ export async function fetchBookableDoctors(
       result = await supabase.from('doctors').select('*').or(orFilter).order('full_name', { ascending: true });
     }
 
-    const officialBookable: BookableDoctorRecord[] = HOSPITAL_DOCTORS.map((d) => {
-      const docId = directoryDoctorId(d.name);
-      return {
-        doctor_id: docId,
-        id: docId,
-        full_name: d.name,
-        name: d.name,
-        doctor_name: d.name,
-        department: d.department,
-        specialization: d.specialization || d.department,
-        specialty: d.specialization || d.department,
-        qualification: d.qualification,
-        consultation_fee: d.fee,
-        experience: d.experience,
-      };
-    });
+    const staffRes = await supabase
+      .from('hospital_staff')
+      .select('id, hospital_id, staff_id_code, full_name, email, role, department, is_active, consultation_fee, qualification, experience')
+      .or(orFilter)
+      .ilike('role', '%doctor%');
 
-    if (result.error) {
-      return officialBookable;
-    }
-
-    const rawRows = Array.isArray(result.data) ? result.data.map(asRecord) : [];
-    const activeRows = rawRows.filter(isDoctorRowActive);
+    const doctorRows = !result.error && Array.isArray(result.data) ? result.data.map(asRecord) : [];
+    const staffRows = !staffRes.error && Array.isArray(staffRes.data) ? staffRes.data.map(asRecord) : [];
+    const combinedRaw = [...doctorRows, ...staffRows];
+    const activeRows = combinedRaw.filter(isDoctorRowActive);
     const sourceRows = activeRows.filter((row) => doctorRowMatchesHospital(row, filterIds));
 
     const seen = new Set<string>();
@@ -321,18 +329,18 @@ export async function fetchBookableDoctors(
     for (const row of sourceRows) {
       const mapped = mapBookableDoctorRecord(row);
       if (!mapped) continue;
-      const key = mapped.doctor_id || mapped.full_name.toLowerCase();
+      const key = mapped.full_name.toLowerCase();
       if (seen.has(key)) continue;
       seen.add(key);
       doctors.push(mapped);
     }
 
-    // Always merge in any official doctors not yet in Supabase table
-    for (const off of officialBookable) {
-      const key = off.doctor_id || off.full_name.toLowerCase();
+    // Merge doctors provisioned locally by the Hospital Admin for this hospital
+    for (const localDoc of localDoctors) {
+      const key = localDoc.full_name.toLowerCase();
       if (!seen.has(key)) {
         seen.add(key);
-        doctors.push(off);
+        doctors.push(localDoc);
       }
     }
 
@@ -340,23 +348,10 @@ export async function fetchBookableDoctors(
       doctors.sort((a, b) => a.full_name.localeCompare(b.full_name)),
     );
   } catch (err: unknown) {
-    const officialFallback: BookableDoctorRecord[] = HOSPITAL_DOCTORS.map((d) => {
-      const docId = directoryDoctorId(d.name);
-      return {
-        doctor_id: docId,
-        id: docId,
-        full_name: d.name,
-        name: d.name,
-        doctor_name: d.name,
-        department: d.department,
-        specialization: d.specialization || d.department,
-        specialty: d.specialization || d.department,
-        qualification: d.qualification,
-        consultation_fee: d.fee,
-        experience: d.experience,
-      };
-    });
-    return officialFallback.sort((a, b) => a.full_name.localeCompare(b.full_name));
+    console.warn('fetchBookableDoctors error:', err);
+    return filterBlockedPhantomDoctors(
+      localDoctors.sort((a, b) => a.full_name.localeCompare(b.full_name)),
+    );
   }
 }
 

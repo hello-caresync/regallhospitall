@@ -227,12 +227,11 @@ export async function fetchActiveHospitalDoctors(
   return mergeLiveDoctorsWithDirectory(next);
 }
 
-/** Patient booking: live doctors from `public.doctors` only — no hardcoded roster merge. */
+/** Patient booking: live doctors saved for the hospital only — no hardcoded roster merge. */
 export async function fetchPatientBookableDoctors(
   supabase: SupabaseClient | null,
   hospitalId = readActiveHospitalUuid() ?? HOSPITAL_TENANT_ID,
 ): Promise<DoctorStaffRecord[]> {
-  if (!supabase) return FALLBACK_HOSPITAL_DOCTORS;
   const scopedHospitalId = String(hospitalId || HOSPITAL_TENANT_ID).trim() || HOSPITAL_TENANT_ID;
   return fetchBookableDoctors(supabase, scopedHospitalId);
 }
