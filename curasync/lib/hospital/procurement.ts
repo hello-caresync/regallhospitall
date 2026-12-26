@@ -1017,7 +1017,7 @@ async function upsertVendorProfile(
 }
 
 function duplicateVendorMessage(message: string): boolean {
-  return /duplicate|unique|already exists/i.test(message);
+  return /email/i.test(message) && /duplicate key|already exists/i.test(message);
 }
 
 /** Resolve tenant code (HOSP-01) or UUID to a hospital_id suitable for vendor writes. */

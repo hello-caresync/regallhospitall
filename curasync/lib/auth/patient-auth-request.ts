@@ -61,7 +61,7 @@ async function runAuthCall<T extends { data: unknown; error: AuthError | null }>
       new Promise<never>((_, reject) =>
         setTimeout(
           () => reject(new Error(AUTH_SERVER_UNREACHABLE_MESSAGE)),
-          4000,
+          10000,
         ),
       ),
     ]);

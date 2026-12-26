@@ -105,13 +105,18 @@ async function findVendorCredentialForLogin(
   }
 
   try {
-    const direct = await supabase
-      .from(HOSPITAL_USER_CREDENTIALS_TABLE)
-      .select('*')
-      .ilike('email', cleanEmail)
-      .eq('passcode', cleanPasscode)
-      .eq('role', 'vendor')
-      .maybeSingle();
+    const direct = await Promise.race([
+      supabase
+        .from(HOSPITAL_USER_CREDENTIALS_TABLE)
+        .select('*')
+        .ilike('email', cleanEmail)
+        .eq('passcode', cleanPasscode)
+        .eq('role', 'vendor')
+        .maybeSingle(),
+      new Promise<{ data: null; error: null }>((resolve) =>
+        setTimeout(() => resolve({ data: null, error: null }), 5000),
+      ),
+    ]);
 
     if (!direct.error && direct.data) {
       return { row: asRecord(direct.data), error: null };

@@ -215,28 +215,25 @@ export function SuperAdminHospitalBlocksDashboard({
     null;
 
   const loadTenantStaffDirectory = useCallback(async (tenant: SuperAdminHospitalTenant) => {
-    if (!supabase) {
-      setTenantCredentials([]);
-      return;
-    }
-
-    const { data, error } = await supabase.from('hospital_staff').select('*');
-
-    if (error) {
-      console.error('Failed to fetch staff credentials:', error.message);
-      setTenantCredentials([]);
-      return;
-    }
-
     const isRegalNode =
       tenant.hospital_code === REGAL_HOSPITAL_CODE || tenant.id === REGAL_HOSPITAL_CODE;
 
-    const localStaffRows = (data ?? []).filter((row) => {
-      const record = row as Record<string, unknown>;
+    const matchesTenant = (record: Record<string, unknown>) => {
       if (excludeGlobalSuperAdminFromRoster && isGlobalSuperAdminStaffRecord(record)) return false;
 
       const hospitalId = String(record.hospital_id ?? '').trim();
+      const hospitalCode = String(record.hospital_code ?? '').trim();
       if (!hospitalId && isRegalNode) return true;
+      if (
+        isRegalNode &&
+        (hospitalId === REGAL_HOSPITAL_CODE ||
+          hospitalId === '11111111-1111-1111-1111-111111111111')
+      ) {
+        return true;
+      }
+      if (hospitalCode && hospitalCode.toUpperCase() === tenant.hospital_code.toUpperCase()) {
+        return true;
+      }
 
       return credentialBelongsToTenant(
         {
@@ -245,10 +242,42 @@ export function SuperAdminHospitalBlocksDashboard({
         },
         tenant,
       );
-    });
+    };
+
+    const localRows = getCustomHospitalStaff().filter((row) =>
+      matchesTenant(row as Record<string, unknown>),
+    );
+
+    let remoteRows: Record<string, unknown>[] = [];
+    if (supabase) {
+      try {
+        const res = await Promise.race([
+          supabase.from('hospital_staff').select('*'),
+          new Promise<{ data: null; error: { message: string } }>((resolve) =>
+            setTimeout(() => resolve({ data: null, error: { message: 'timeout' } }), 5000),
+          ),
+        ]);
+        if (!res.error && Array.isArray(res.data)) {
+          remoteRows = res.data as Record<string, unknown>[];
+        }
+      } catch (err) {
+        console.warn('loadTenantStaffDirectory remote fetch skipped:', err);
+      }
+    }
+
+    const mergedRaw = [...remoteRows.filter(matchesTenant)];
+    for (const localRow of localRows) {
+      const localEmail = String(localRow.email ?? '').trim().toLowerCase();
+      if (
+        !localEmail ||
+        !mergedRaw.some((r) => String(r.email ?? '').trim().toLowerCase() === localEmail)
+      ) {
+        mergedRaw.push(localRow as Record<string, unknown>);
+      }
+    }
 
     setTenantCredentials(
-      localStaffRows.map((row) => normalizeCredential(row as Record<string, unknown>)),
+      mergedRaw.map((row) => normalizeCredential(row)),
     );
   }, [excludeGlobalSuperAdminFromRoster]);
 

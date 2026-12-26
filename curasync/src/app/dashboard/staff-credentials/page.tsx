@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
@@ -10,6 +10,7 @@ import { canManageStaffCredentials } from '@/lib/auth/hospital-rbac';
 import { supabase } from '@/lib/supabase';
 import {
   formatVendorDirectoryCode,
+  getCustomHospitalVendors,
   isVendorCredentialRole,
   readStoredCredentialPasscode,
   saveHospitalVendorRecord,
@@ -324,6 +325,34 @@ export default function IdentityAccessGovernanceVault() {
           portal_pin: pin,
           passcode: pin,
           createdAt: String(row.created_at ?? credential?.created_at ?? new Date().toISOString()),
+        });
+      }
+
+      // Always merge locally registered vendors so newly created Pharma/Supplier accounts appear immediately
+      for (const localVendor of getCustomHospitalVendors()) {
+        const email = String(localVendor.email ?? '').trim().toLowerCase();
+        if (!email || vendorByEmail.has(email)) continue;
+        const pin = readStoredCredentialPasscode(localVendor) || undefined;
+        vendorByEmail.set(email, {
+          id: String(localVendor.id ?? email),
+          code: formatVendorDirectoryCode(localVendor, localVendor),
+          name: String(localVendor.company_name ?? localVendor.full_name ?? 'Vendor'),
+          contactPerson: String(localVendor.contact_person ?? ''),
+          email,
+          phone: String(localVendor.phone ?? ''),
+          departmentOrCategory:
+            localVendor.gstin && String(localVendor.gstin) !== VENDOR_GSTIN_FALLBACK
+              ? `GSTIN ${String(localVendor.gstin)}`
+              : 'Supplies',
+          roleOrType: 'Vendor',
+          rawRole: 'vendor',
+          classification: 'Verified Vendor',
+          isVendor: true,
+          isActive: localVendor.is_active !== false,
+          accessPin: pin,
+          portal_pin: pin,
+          passcode: pin,
+          createdAt: String(localVendor.created_at ?? new Date().toISOString()),
         });
       }
 
